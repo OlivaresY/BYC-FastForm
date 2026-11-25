@@ -25,9 +25,7 @@ module.exports = {
         success: '#10B981',
         surface: '#FFFFFF',
         'border-base': '#A39F97',
-<<<<<<< HEAD
         'border-subtle': '#D8D3C8',
-=======
         // Status Pill Tokens
         'status-approved-bg': '#DCFCE7',
         'status-approved-border': '#86EFAC',
@@ -38,7 +36,6 @@ module.exports = {
         'status-rejected-bg': '#FEE2E2',
         'status-rejected-border': '#FCA5A5',
         'status-rejected-text': '#B91C1C',
->>>>>>> cf97e23 (feat(history): add DossierCard types, constants, status tokens, and i18n labels)
       },
     },
   },
