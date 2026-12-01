@@ -1,7 +1,15 @@
+export { DossierCard } from './components';
+
 export {
   APPLICATION_STATUS_VALUES,
   BANK_DISPLAY_LABELS,
   CREDIT_APPLICATION_REGIMES,
+  DOSSIER_CARD_COLORS,
+  DOSSIER_CARD_DIMENSIONS,
+  DOSSIER_CARD_INTERNAL_STRINGS,
+  DOSSIER_CARD_STATUS_STYLES,
+  DOSSIER_CARD_STYLES,
+  DOSSIER_CARD_TEST_IDS,
   HISTORY_DATE_LIMITS,
   HISTORY_DB_COLUMNS,
   HISTORY_DB_TABLES,
@@ -39,6 +47,9 @@ export type {
   ApplicationStatus,
   CreditApplicationRegime,
   CreditApplicationRow,
+  DossierCardProps,
+  DossierCardStatusStyle,
+  DossierCardTestIds,
   DossierNotificationItem,
   DossierNotificationStatus,
   FetchAdvisorCreditApplicationsPage,
