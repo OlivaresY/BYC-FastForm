@@ -149,6 +149,7 @@ describe('NotificationsPanelView Component Tests', () => {
     expect(
       page.getHeaderTitleClasses(esCR.history.notifications.title),
     ).toContain('flex-shrink');
+    expect(page.getHeaderRowClasses()).not.toContain('border-b');
     expect(page.getBackdropAccessibilityRole()).toBe('button');
     expect(page.getBackdropAccessibilityLabel()).toBe(
       esCR.history.notifications.backdropA11y,
@@ -174,8 +175,10 @@ describe('NotificationsPanelView Component Tests', () => {
     const singularProps = createProps({ unreadCount: 1 });
     const page = NotificationsPanelViewPageObject.render(singularProps);
 
-    // Assert: Singular badge + active button
+    // Assert: Singular borderless badge + active button
     expect(page.unreadBadge).toBeTruthy();
+    expect(page.getUnreadBadgeClasses()).toContain('bg-status-rejected-bg');
+    expect(page.getUnreadBadgeClasses()).not.toContain('border');
     expect(
       page.getByText(esCR.history.notifications.unreadCountSingular),
     ).toBeTruthy();
@@ -252,13 +255,19 @@ describe('NotificationsPanelView Component Tests', () => {
       page.hasElementWithTestId(`${HISTORY_TEST_IDS.NOTIFICATIONS_ITEM_PREFIX}-rejected-1`),
     ).toBe(false);
 
-    // Assert: Rejected unread item styling, dot & icon
+    // Assert: Rejected unread item styling (borderless circle, subtle divider), dot & icon
     expect(page.getNotificationRowClasses('rejected-1')).toContain(
       NOTIFICATIONS_PANEL_STYLES.ITEM_ROW_UNREAD,
+    );
+    expect(page.getNotificationRowClasses('rejected-1')).toContain(
+      'border-border-subtle/50',
     );
     expect(page.queryUnreadDot('rejected-1')).toBeTruthy();
     expect(page.getNotificationIconBadgeClasses('rejected-1')).toContain(
       'bg-status-rejected-bg',
+    );
+    expect(page.getNotificationIconBadgeClasses('rejected-1')).not.toContain(
+      'border',
     );
     const rejectedIcons = page.getDecorativeIconAccessibilityProps('rejected-1');
     expect(rejectedIcons).toEqual([
@@ -270,13 +279,16 @@ describe('NotificationsPanelView Component Tests', () => {
       },
     ]);
 
-    // Assert: Approved read item styling, no dot & icon
+    // Assert: Approved read item styling (borderless circle), no dot & icon
     expect(page.getNotificationRowClasses('approved-1')).toContain(
       NOTIFICATIONS_PANEL_STYLES.ITEM_ROW_READ,
     );
     expect(page.queryUnreadDot('approved-1')).toBeNull();
     expect(page.getNotificationIconBadgeClasses('approved-1')).toContain(
       'bg-status-approved-bg',
+    );
+    expect(page.getNotificationIconBadgeClasses('approved-1')).not.toContain(
+      'border',
     );
     const approvedIcons = page.getDecorativeIconAccessibilityProps('approved-1');
     expect(approvedIcons).toEqual([

@@ -40,12 +40,12 @@ export const NOTIFICATIONS_PANEL_STATUS_STYLES: Readonly<
   [APPLICATION_STATUS_VALUES.APPROVED]: {
     iconColor: NOTIFICATIONS_PANEL_COLORS.APPROVED_ICON,
     iconContainerClassName:
-      'h-10 w-10 shrink-0 items-center justify-center rounded-full border border-status-approved-border bg-status-approved-bg',
+      'h-10 w-10 shrink-0 items-center justify-center rounded-full bg-status-approved-bg',
   },
   [APPLICATION_STATUS_VALUES.REJECTED]: {
     iconColor: NOTIFICATIONS_PANEL_COLORS.REJECTED_ICON,
     iconContainerClassName:
-      'h-10 w-10 shrink-0 items-center justify-center rounded-full border border-status-rejected-border bg-status-rejected-bg',
+      'h-10 w-10 shrink-0 items-center justify-center rounded-full bg-status-rejected-bg',
   },
 } as const;
 
@@ -62,13 +62,12 @@ export const NOTIFICATIONS_PANEL_STYLES = {
   EMPTY_TITLE: 'mb-1 text-center text-base font-bold text-text-primary',
   FOOTER_ROW: 'border-t border-border-subtle px-4 py-2',
   HEADER_LEFT: 'min-w-0 flex-1 flex-row flex-wrap items-center gap-2 pr-2',
-  HEADER_ROW:
-    'flex-row items-center justify-between border-b border-border-subtle px-4 py-3',
+  HEADER_ROW: 'flex-row items-center justify-between px-4 py-3',
   HEADER_TITLE: 'flex-shrink text-base font-bold text-text-primary',
   ITEM_CONTENT: 'min-w-0 flex-1',
   ITEM_DESCRIPTION: 'mt-0.5 text-xs text-text-secondary',
   ITEM_ROW_BASE:
-    'min-h-[48px] flex-row items-start gap-3 border-b border-border-subtle px-4 py-3',
+    'min-h-[48px] flex-row items-start gap-3 border-b border-border-subtle/50 px-4 py-3',
   ITEM_ROW_READ: 'bg-surface',
   ITEM_ROW_UNREAD: 'bg-notification-unread-bg',
   ITEM_TIMESTAMP: 'mt-1 text-xs text-text-secondary',
@@ -84,7 +83,7 @@ export const NOTIFICATIONS_PANEL_STYLES = {
   PANEL_CONTAINER:
     'max-h-[85%] w-full max-w-md self-center overflow-hidden rounded-2xl border border-border-base bg-surface',
   UNREAD_BADGE_PILL:
-    'shrink-0 rounded-full border border-status-rejected-border bg-status-rejected-bg px-2.5 py-0.5',
+    'shrink-0 rounded-full bg-status-rejected-bg px-2.5 py-0.5',
   UNREAD_BADGE_TEXT: 'text-xs font-bold text-status-rejected-text',
   UNREAD_DOT: 'h-2 w-2 shrink-0 rounded-full bg-brand-red',
 } as const;

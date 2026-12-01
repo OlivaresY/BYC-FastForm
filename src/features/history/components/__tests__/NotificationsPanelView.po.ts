@@ -215,6 +215,14 @@ export class NotificationsPanelViewPageObject {
         HISTORY_INTERNAL_STRINGS.EMPTY,
     );
 
+  public getHeaderRowClasses = (): string => {
+    const headerRow = this.panel.children[0] as ReactTestInstance | undefined;
+    return String(headerRow?.props?.className ?? HISTORY_INTERNAL_STRINGS.EMPTY);
+  };
+
+  public getUnreadBadgeClasses = (): string =>
+    String(this.unreadBadge.props.className ?? HISTORY_INTERNAL_STRINGS.EMPTY);
+
   public getPanelAccessibilityViewIsModal = (): boolean => {
     let cursor: ReactTestInstance | null = this.panel;
 

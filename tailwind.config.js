@@ -27,7 +27,7 @@ module.exports = {
         'border-base': '#A39F97',
         'border-subtle': '#D8D3C8',
         // Notification Surface Tokens
-        'notification-unread-bg': '#FEF2F2',
+        'notification-unread-bg': '#FFF8F8',
         // Status Pill Tokens
         'status-approved-bg': '#DCFCE7',
         'status-approved-border': '#86EFAC',
