@@ -8,13 +8,14 @@ import {
   Lock,
   Printer,
 } from 'lucide-react-native';
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { esCR } from '@/shared/i18n';
 import {
   APPLICATION_STATUS_VALUES,
   DOSSIER_CARD_COLORS,
   DOSSIER_CARD_DIMENSIONS,
+  DOSSIER_CARD_INTERNAL_STRINGS,
   DOSSIER_CARD_STATUS_STYLES,
   DOSSIER_CARD_STYLES,
   DOSSIER_CARD_TEST_IDS,
@@ -35,6 +36,9 @@ const formatApplicantA11yLabel = (
   applicantName: string,
 ): string => template.replace(HISTORY_TEMPLATE_TOKENS.APPLICANT, applicantName);
 
+const resolveDisplayText = (value: unknown, fallback: string): string =>
+  typeof value === 'string' && value.trim().length > 0 ? value : fallback;
+
 interface DossierDetailRowProps {
   icon: React.JSX.Element;
   label: string;
@@ -52,6 +56,7 @@ const DossierDetailRow = ({
     {icon}
     <Text
       className={textClassName}
+      ellipsizeMode='tail'
       numberOfLines={numberOfLines}
     >
       {label}
@@ -66,40 +71,98 @@ const DossierCardComponent = ({
   onPressRetry,
   onPressViewDossier,
   testID,
+  testIds,
 }: DossierCardProps): React.JSX.Element => {
+  const isKnownStatus =
+    typeof dossier.status === 'string' &&
+    Object.prototype.hasOwnProperty.call(
+      DOSSIER_CARD_STATUS_STYLES,
+      dossier.status,
+    );
   const isApprovedForQuickPrint =
     dossier.status === APPLICATION_STATUS_VALUES.APPROVED &&
     dossier.canQuickPrint;
   const isRejected = dossier.status === APPLICATION_STATUS_VALUES.REJECTED;
-  const isPrintingActive = Boolean(isPrinting);
+  const isQuickPrintHandlerMissing = !onPressQuickPrint;
+  const isPrintingActive =
+    Boolean(isPrinting) &&
+    isApprovedForQuickPrint &&
+    !isQuickPrintHandlerMissing;
+  const isQuickPrintDisabled = isPrintingActive || isQuickPrintHandlerMissing;
   const isRetryDisabled = !onPressRetry;
 
-  const statusStyle =
-    DOSSIER_CARD_STATUS_STYLES[dossier.status] ??
-    DOSSIER_CARD_STATUS_STYLES[APPLICATION_STATUS_VALUES.DRAFT];
-  const statusLabel =
-    STATUS_BADGE_LABELS[dossier.status] ?? esCR.history.badges.draft;
+  useEffect(() => {
+    if (__DEV__ && !isKnownStatus) {
+      console.warn(DOSSIER_CARD_INTERNAL_STRINGS.LOG_UNKNOWN_STATUS, {
+        dossierId: dossier.id,
+        status: dossier.status,
+      });
+    }
+  }, [dossier.id, dossier.status, isKnownStatus]);
+
+  const statusStyle = isKnownStatus
+    ? DOSSIER_CARD_STATUS_STYLES[dossier.status]
+    : DOSSIER_CARD_STATUS_STYLES[APPLICATION_STATUS_VALUES.DRAFT];
+  const statusLabel = isKnownStatus
+    ? STATUS_BADGE_LABELS[dossier.status]
+    : esCR.history.badges.draft;
+
+  const applicantDisplayName = resolveDisplayText(
+    dossier.applicantName,
+    esCR.history.cards.applicantFallback,
+  );
+  const identificationDisplayNumber = resolveDisplayText(
+    dossier.identificationNumber,
+    esCR.history.cards.identificationFallback,
+  );
+  const vehicleDisplaySummary = resolveDisplayText(
+    dossier.vehicleSummary,
+    esCR.history.cards.vehicleFallback,
+  );
+  const bankDisplayLabel = resolveDisplayText(
+    dossier.primaryBankLabel,
+    esCR.history.cards.bankFallback,
+  );
+  const dateDisplayLabel = resolveDisplayText(
+    dossier.formattedDate,
+    esCR.history.cards.dateFallback,
+  );
+
+  const rootTestId =
+    testIds?.root ?? testID ?? DOSSIER_CARD_TEST_IDS.CARD_ROOT;
+  const statusBadgeTestId =
+    testIds?.statusBadge ?? DOSSIER_CARD_TEST_IDS.STATUS_BADGE;
+  const quickPrintTestId =
+    testIds?.quickPrintButton ?? DOSSIER_CARD_TEST_IDS.QUICK_PRINT_BUTTON;
+  const retryTestId = testIds?.retryButton ?? DOSSIER_CARD_TEST_IDS.RETRY_BUTTON;
+  const viewDossierTestId =
+    testIds?.viewDossierButton ?? DOSSIER_CARD_TEST_IDS.VIEW_DOSSIER_BUTTON;
 
   const quickPrintA11yLabel = formatApplicantA11yLabel(
     esCR.history.cards.printButtonA11y,
-    dossier.applicantName,
+    applicantDisplayName,
   );
   const retryA11yLabel = formatApplicantA11yLabel(
     esCR.history.cards.retryButtonA11y,
-    dossier.applicantName,
+    applicantDisplayName,
   );
   const viewDossierA11yLabel = formatApplicantA11yLabel(
     esCR.history.cards.viewDossierButtonA11y,
-    dossier.applicantName,
+    applicantDisplayName,
   );
 
   const handlePressQuickPrint = useCallback((): void => {
-    if (!isApprovedForQuickPrint || isPrintingActive) {
+    if (!isApprovedForQuickPrint || isQuickPrintDisabled) {
       return;
     }
 
-    void onPressQuickPrint(dossier);
-  }, [dossier, isApprovedForQuickPrint, isPrintingActive, onPressQuickPrint]);
+    void onPressQuickPrint?.(dossier);
+  }, [
+    dossier,
+    isApprovedForQuickPrint,
+    isQuickPrintDisabled,
+    onPressQuickPrint,
+  ]);
 
   const handlePressRetry = useCallback((): void => {
     if (!onPressRetry) {
@@ -116,31 +179,35 @@ const DossierCardComponent = ({
   return (
     <View
       className={DOSSIER_CARD_STYLES.CARD_ROOT}
-      testID={testID ?? DOSSIER_CARD_TEST_IDS.CARD_ROOT}
+      testID={rootTestId}
     >
       <View className={DOSSIER_CARD_STYLES.HEADER_ROW}>
         <View className={DOSSIER_CARD_STYLES.HEADER_INFO}>
           <Text
             className={DOSSIER_CARD_STYLES.APPLICANT_NAME}
+            ellipsizeMode='tail'
             numberOfLines={1}
           >
-            {dossier.applicantName}
+            {applicantDisplayName}
           </Text>
           <Text
             className={DOSSIER_CARD_STYLES.ID_SUBTITLE}
+            ellipsizeMode='tail'
             numberOfLines={1}
           >
-            {`${esCR.history.cards.idPrefix}${HISTORY_INTERNAL_STRINGS.SPACE}${dossier.identificationNumber}`}
+            {`${esCR.history.cards.idPrefix}${HISTORY_INTERNAL_STRINGS.SPACE}${identificationDisplayNumber}`}
           </Text>
         </View>
 
         <View
           accessibilityRole='text'
           className={`${DOSSIER_CARD_STYLES.STATUS_BADGE_BASE} ${statusStyle.containerClassName}`}
-          testID={DOSSIER_CARD_TEST_IDS.STATUS_BADGE}
+          testID={statusBadgeTestId}
         >
           <Text
             className={`${DOSSIER_CARD_STYLES.STATUS_BADGE_TEXT_BASE} ${statusStyle.textClassName}`}
+            ellipsizeMode='tail'
+            numberOfLines={1}
           >
             {statusLabel}
           </Text>
@@ -157,7 +224,7 @@ const DossierCardComponent = ({
               size={DOSSIER_CARD_DIMENSIONS.META_ICON_SIZE_PX}
             />
           }
-          label={dossier.vehicleSummary}
+          label={vehicleDisplaySummary}
           numberOfLines={2}
           textClassName={DOSSIER_CARD_STYLES.DETAILS_PRIMARY_TEXT}
         />
@@ -170,7 +237,7 @@ const DossierCardComponent = ({
               size={DOSSIER_CARD_DIMENSIONS.META_ICON_SIZE_PX}
             />
           }
-          label={dossier.primaryBankLabel}
+          label={bankDisplayLabel}
           numberOfLines={2}
           textClassName={DOSSIER_CARD_STYLES.DETAILS_META_TEXT}
         />
@@ -183,7 +250,7 @@ const DossierCardComponent = ({
               size={DOSSIER_CARD_DIMENSIONS.META_ICON_SIZE_PX}
             />
           }
-          label={dossier.formattedDate}
+          label={dateDisplayLabel}
           numberOfLines={1}
           textClassName={DOSSIER_CARD_STYLES.DETAILS_META_TEXT}
         />
@@ -200,6 +267,7 @@ const DossierCardComponent = ({
             />
             <Text
               className={DOSSIER_CARD_STYLES.STATUS_INDICATOR_TEXT_APPROVED}
+              ellipsizeMode='tail'
               numberOfLines={1}
             >
               {esCR.history.cards.readyToPrint}
@@ -215,6 +283,7 @@ const DossierCardComponent = ({
             />
             <Text
               className={DOSSIER_CARD_STYLES.STATUS_INDICATOR_TEXT_REJECTED}
+              ellipsizeMode='tail'
               numberOfLines={1}
             >
               {esCR.history.cards.rejectedMessage}
@@ -230,6 +299,7 @@ const DossierCardComponent = ({
             />
             <Text
               className={DOSSIER_CARD_STYLES.STATUS_INDICATOR_TEXT_LOCKED}
+              ellipsizeMode='tail'
               numberOfLines={1}
             >
               {esCR.history.cards.printLockedMessage}
@@ -251,10 +321,11 @@ const DossierCardComponent = ({
             }
             disabled={isRetryDisabled}
             onPress={isRetryDisabled ? undefined : handlePressRetry}
-            testID={DOSSIER_CARD_TEST_IDS.RETRY_BUTTON}
+            testID={retryTestId}
           >
             <Text
               className={DOSSIER_CARD_STYLES.RETRY_TEXT}
+              ellipsizeMode='tail'
               numberOfLines={1}
             >
               {esCR.history.cards.retryButton}
@@ -264,14 +335,22 @@ const DossierCardComponent = ({
           <Pressable
             accessibilityLabel={quickPrintA11yLabel}
             accessibilityRole='button'
-            accessibilityState={{
-              busy: isPrintingActive,
-              disabled: isPrintingActive,
-            }}
-            className={DOSSIER_CARD_STYLES.QUICK_PRINT_ACTIVE_BUTTON}
-            disabled={isPrintingActive}
-            onPress={isPrintingActive ? undefined : handlePressQuickPrint}
-            testID={DOSSIER_CARD_TEST_IDS.QUICK_PRINT_BUTTON}
+            accessibilityState={
+              isQuickPrintHandlerMissing
+                ? { disabled: true }
+                : {
+                    busy: isPrintingActive,
+                    disabled: isQuickPrintDisabled,
+                  }
+            }
+            className={
+              isQuickPrintHandlerMissing
+                ? `${DOSSIER_CARD_STYLES.QUICK_PRINT_ACTIVE_BUTTON} ${DOSSIER_CARD_STYLES.QUICK_PRINT_BUTTON_DISABLED}`
+                : DOSSIER_CARD_STYLES.QUICK_PRINT_ACTIVE_BUTTON
+            }
+            disabled={isQuickPrintDisabled}
+            onPress={isQuickPrintDisabled ? undefined : handlePressQuickPrint}
+            testID={quickPrintTestId}
           >
             {isPrintingActive ? (
               <>
@@ -281,6 +360,7 @@ const DossierCardComponent = ({
                 />
                 <Text
                   className={DOSSIER_CARD_STYLES.QUICK_PRINT_ACTIVE_TEXT}
+                  ellipsizeMode='tail'
                   numberOfLines={1}
                 >
                   {esCR.history.cards.printInProgress}
@@ -296,6 +376,7 @@ const DossierCardComponent = ({
                 />
                 <Text
                   className={DOSSIER_CARD_STYLES.QUICK_PRINT_ACTIVE_TEXT}
+                  ellipsizeMode='tail'
                   numberOfLines={1}
                 >
                   {esCR.history.cards.printButton}
@@ -311,7 +392,7 @@ const DossierCardComponent = ({
             className={DOSSIER_CARD_STYLES.QUICK_PRINT_LOCKED_BUTTON}
             disabled={true}
             onPress={undefined}
-            testID={DOSSIER_CARD_TEST_IDS.QUICK_PRINT_BUTTON}
+            testID={quickPrintTestId}
           >
             <Lock
               accessible={false}
@@ -321,6 +402,7 @@ const DossierCardComponent = ({
             />
             <Text
               className={DOSSIER_CARD_STYLES.QUICK_PRINT_LOCKED_TEXT}
+              ellipsizeMode='tail'
               numberOfLines={1}
             >
               {esCR.history.cards.printButton}
@@ -333,10 +415,11 @@ const DossierCardComponent = ({
           accessibilityRole='button'
           className={DOSSIER_CARD_STYLES.VIEW_DOSSIER_BUTTON}
           onPress={handlePressViewDossier}
-          testID={DOSSIER_CARD_TEST_IDS.VIEW_DOSSIER_BUTTON}
+          testID={viewDossierTestId}
         >
           <Text
             className={DOSSIER_CARD_STYLES.VIEW_DOSSIER_TEXT}
+            ellipsizeMode='tail'
             numberOfLines={1}
           >
             {esCR.history.cards.viewDossierButton}

@@ -11,58 +11,75 @@ import {
   DOSSIER_CARD_TEST_IDS,
   HISTORY_INTERNAL_STRINGS,
 } from '../../constants';
-import type { DossierCardProps } from '../../types';
+import type { DossierCardProps, DossierCardTestIds } from '../../types';
 import { DossierCard } from '../DossierCard';
 
 export type DossierCardButtonTarget = 'quickPrint' | 'retry' | 'viewDossier';
 
+const resolveCardTestIds = (
+  props: DossierCardProps,
+): Required<DossierCardTestIds> => ({
+  quickPrintButton:
+    props.testIds?.quickPrintButton ?? DOSSIER_CARD_TEST_IDS.QUICK_PRINT_BUTTON,
+  retryButton: props.testIds?.retryButton ?? DOSSIER_CARD_TEST_IDS.RETRY_BUTTON,
+  root: props.testIds?.root ?? props.testID ?? DOSSIER_CARD_TEST_IDS.CARD_ROOT,
+  statusBadge:
+    props.testIds?.statusBadge ?? DOSSIER_CARD_TEST_IDS.STATUS_BADGE,
+  viewDossierButton:
+    props.testIds?.viewDossierButton ??
+    DOSSIER_CARD_TEST_IDS.VIEW_DOSSIER_BUTTON,
+});
+
 export class DossierCardPageObject {
   private readonly screen: RenderResult;
-  private rootTestId: string;
+  private resolvedTestIds: Required<DossierCardTestIds>;
 
-  public constructor(screen: RenderResult, rootTestId: string) {
+  public constructor(
+    screen: RenderResult,
+    resolvedTestIds: Required<DossierCardTestIds>,
+  ) {
     this.screen = screen;
-    this.rootTestId = rootTestId;
+    this.resolvedTestIds = resolvedTestIds;
   }
 
   public static render = (props: DossierCardProps): DossierCardPageObject => {
-    const resolvedRootTestId = props.testID ?? DOSSIER_CARD_TEST_IDS.CARD_ROOT;
+    const resolvedTestIds = resolveCardTestIds(props);
     const rendered = render(React.createElement(DossierCard, props));
 
-    return new DossierCardPageObject(rendered, resolvedRootTestId);
+    return new DossierCardPageObject(rendered, resolvedTestIds);
   };
 
   public rerender = (props: DossierCardProps): this => {
-    this.rootTestId = props.testID ?? DOSSIER_CARD_TEST_IDS.CARD_ROOT;
+    this.resolvedTestIds = resolveCardTestIds(props);
     this.screen.rerender(React.createElement(DossierCard, props));
     return this;
   };
 
   public get cardRoot(): ReactTestInstance {
-    return this.screen.getByTestId(this.rootTestId);
+    return this.screen.getByTestId(this.resolvedTestIds.root);
   }
 
   public get statusBadge(): ReactTestInstance {
-    return this.screen.getByTestId(DOSSIER_CARD_TEST_IDS.STATUS_BADGE);
+    return this.screen.getByTestId(this.resolvedTestIds.statusBadge);
   }
 
   public get quickPrintButton(): ReactTestInstance {
-    return this.screen.getByTestId(DOSSIER_CARD_TEST_IDS.QUICK_PRINT_BUTTON);
+    return this.screen.getByTestId(this.resolvedTestIds.quickPrintButton);
   }
 
   public get retryButton(): ReactTestInstance {
-    return this.screen.getByTestId(DOSSIER_CARD_TEST_IDS.RETRY_BUTTON);
+    return this.screen.getByTestId(this.resolvedTestIds.retryButton);
   }
 
   public get viewDossierButton(): ReactTestInstance {
-    return this.screen.getByTestId(DOSSIER_CARD_TEST_IDS.VIEW_DOSSIER_BUTTON);
+    return this.screen.getByTestId(this.resolvedTestIds.viewDossierButton);
   }
 
   public queryQuickPrintButton = (): ReactTestInstance | null =>
-    this.screen.queryByTestId(DOSSIER_CARD_TEST_IDS.QUICK_PRINT_BUTTON);
+    this.screen.queryByTestId(this.resolvedTestIds.quickPrintButton);
 
   public queryRetryButton = (): ReactTestInstance | null =>
-    this.screen.queryByTestId(DOSSIER_CARD_TEST_IDS.RETRY_BUTTON);
+    this.screen.queryByTestId(this.resolvedTestIds.retryButton);
 
   public queryActivityIndicator = (): ReactTestInstance | null =>
     this.quickPrintButton.findAll(
@@ -140,8 +157,14 @@ export class DossierCardPageObject {
   public getViewDossierAccessibilityLabel = (): string | undefined =>
     this.viewDossierButton.props.accessibilityLabel as string | undefined;
 
+  public getViewDossierAccessibilityRole = (): string | undefined =>
+    this.viewDossierButton.props.accessibilityRole as string | undefined;
+
   public getStatusBadgeAccessibilityRole = (): string | undefined =>
     this.statusBadge.props.accessibilityRole as string | undefined;
+
+  public hasElementWithTestId = (testId: string): boolean =>
+    this.screen.queryByTestId(testId) !== null;
 
   public getStatusBadgeContainerClasses = (): string =>
     String(
@@ -175,6 +198,55 @@ export class DossierCardPageObject {
   public getCardRootStyleClasses = (): string =>
     String(this.cardRoot.props.className ?? HISTORY_INTERNAL_STRINGS.EMPTY);
 
+  public getHeaderInfoStyleClasses = (
+    expectedApplicantName: string,
+  ): string => {
+    const applicantNode = this.getApplicantNameNode(expectedApplicantName);
+    const applicantClassName = String(
+      applicantNode.props?.className ?? HISTORY_INTERNAL_STRINGS.EMPTY,
+    );
+    let cursor = applicantNode.parent;
+
+    while (cursor && cursor !== this.cardRoot) {
+      const className = cursor.props?.className;
+      if (typeof className === 'string' && className !== applicantClassName) {
+        return className;
+      }
+      cursor = cursor.parent;
+    }
+
+    return HISTORY_INTERNAL_STRINGS.EMPTY;
+  };
+
+  public getActionsRowStyleClasses = (): string => {
+    const actionsRow = this.cardRoot.children[
+      this.cardRoot.children.length - 1
+    ] as ReactTestInstance | undefined;
+    return String(actionsRow?.props.className ?? HISTORY_INTERNAL_STRINGS.EMPTY);
+  };
+
+  public getRetryButtonTextClasses = (): string =>
+    String(
+      this.retryButton.findAll((node) => node.type === Text)[0]?.props
+        .className ?? HISTORY_INTERNAL_STRINGS.EMPTY,
+    );
+
+  public getApplicantEllipsizeMode = (
+    expectedName: string,
+  ): string | undefined =>
+    this.getApplicantNameNode(expectedName).props.ellipsizeMode as
+      | string
+      | undefined;
+
+  public getIdEllipsizeMode = (expectedId: string): string | undefined =>
+    this.getIdentificationNode(expectedId).props.ellipsizeMode as
+      | string
+      | undefined;
+
+  public getStatusBadgeEllipsizeMode = (): string | undefined =>
+    this.statusBadge.findAll((node) => node.type === Text)[0]?.props
+      .ellipsizeMode as string | undefined;
+
   public getRenderedTexts = (): string[] =>
     this.cardRoot
       .findAll((node) => node.type === Text)
@@ -193,12 +265,14 @@ export class DossierCardPageObject {
 
   public getDecorativeIconAccessibilityProps = (): {
     accessible: unknown;
+    color: unknown;
     importantForAccessibility: unknown;
   }[] =>
     this.cardRoot
       .findAll((node) => typeof node.props?.size === 'number')
       .map((iconNode) => ({
         accessible: iconNode.props.accessible,
+        color: iconNode.props.color,
         importantForAccessibility: iconNode.props.importantForAccessibility,
       }));
 }

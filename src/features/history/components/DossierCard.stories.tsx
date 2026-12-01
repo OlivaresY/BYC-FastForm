@@ -10,6 +10,7 @@ import {
   HISTORY_INTERNAL_STRINGS,
   HISTORY_TEMPLATE_TOKENS,
 } from '../constants';
+import { formatDossierDate } from '../services';
 import type {
   HistoryDossierItem,
   MasterCreditApplicationPayload,
@@ -17,13 +18,16 @@ import type {
 import { DossierCard } from './DossierCard';
 
 const STORY_USER_ID = '550e8400-e29b-41d4-a716-446655440000' as const;
+const STORY_APPROVED_CREATED_AT = '2026-11-22T17:30:00.000Z' as const;
+const STORY_PENDING_CREATED_AT = '2026-11-21T17:30:00.000Z' as const;
+const STORY_STATUS_CREATED_AT = '2026-11-19T17:30:00.000Z' as const;
 
 const STORY_PHYSICAL_PAYLOAD: Extract<
   MasterCreditApplicationPayload,
   { regime: 'physical' }
 > = {
   applicant: {
-    regime: 'physical',
+    regime: CREDIT_APPLICATION_REGIMES.PHYSICAL,
     values: {
       birthDate: '12-04-1990',
       firstLastName: 'Montero',
@@ -79,7 +83,7 @@ const STORY_PHYSICAL_PAYLOAD: Extract<
       province: 'San José',
     },
   },
-  regime: 'physical',
+  regime: CREDIT_APPLICATION_REGIMES.PHYSICAL,
   selectedBanks: [SELECTED_BANK_CODES.BAC],
   status: APPLICATION_STATUS_VALUES.APPROVED,
   templateVersion: 'v1',
@@ -102,7 +106,7 @@ const STORY_LEGAL_PAYLOAD: Extract<
   { regime: 'legal' }
 > = {
   applicant: {
-    regime: 'legal',
+    regime: CREDIT_APPLICATION_REGIMES.LEGAL,
     values: {
       identificationNumber: '3-101-842190',
       identificationType: 'legal_id',
@@ -153,7 +157,7 @@ const STORY_LEGAL_PAYLOAD: Extract<
       otherIncomes: 0,
     },
   },
-  regime: 'legal',
+  regime: CREDIT_APPLICATION_REGIMES.LEGAL,
   selectedBanks: [
     SELECTED_BANK_CODES.BAC,
     SELECTED_BANK_CODES.BNCR,
@@ -180,8 +184,8 @@ const createStoryDossier = (
 ): HistoryDossierItem => ({
   applicantName: 'Sofía Valeria Montero Chinchilla',
   canQuickPrint: true,
-  createdAt: '2026-11-22T17:30:00.000Z',
-  formattedDate: '22 nov 2026',
+  createdAt: STORY_APPROVED_CREATED_AT,
+  formattedDate: formatDossierDate(STORY_APPROVED_CREATED_AT),
   id: 'story-dossier-approved',
   identificationNumber: '1-1489-0321',
   primaryBankLabel: BANK_DISPLAY_LABELS[SELECTED_BANK_CODES.BAC],
@@ -199,7 +203,8 @@ const createDossierWithStatus = (
 ): HistoryDossierItem =>
   createStoryDossier({
     canQuickPrint: false,
-    formattedDate: '19 nov 2026',
+    createdAt: STORY_STATUS_CREATED_AT,
+    formattedDate: formatDossierDate(STORY_STATUS_CREATED_AT),
     id: `story-dossier-${status.toLowerCase()}`,
     primaryBankLabel: BANK_DISPLAY_LABELS[SELECTED_BANK_CODES.SCOTIABANK],
     selectedBanks: [SELECTED_BANK_CODES.SCOTIABANK],
@@ -258,7 +263,8 @@ export const PendingLegal: Story = {
     dossier: createStoryDossier({
       applicantName: 'Servicios Logísticos Valle Central S.A.',
       canQuickPrint: false,
-      formattedDate: '21 nov 2026',
+      createdAt: STORY_PENDING_CREATED_AT,
+      formattedDate: formatDossierDate(STORY_PENDING_CREATED_AT),
       id: 'story-dossier-pending-legal',
       identificationNumber: '3-101-842190',
       primaryBankLabel: `${BANK_DISPLAY_LABELS[SELECTED_BANK_CODES.BAC]}${HISTORY_INTERNAL_STRINGS.SPACE}${esCR.history.cards.additionalBanksTemplate.replace(

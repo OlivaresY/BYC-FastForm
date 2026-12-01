@@ -7,11 +7,14 @@ import {
   CREDIT_APPLICATION_REGIMES,
   DOSSIER_CARD_COLORS,
   DOSSIER_CARD_DIMENSIONS,
+  DOSSIER_CARD_INTERNAL_STRINGS,
   DOSSIER_CARD_STATUS_STYLES,
   DOSSIER_CARD_STYLES,
   HISTORY_INTERNAL_STRINGS,
   HISTORY_TEMPLATE_TOKENS,
+  HISTORY_TEST_IDS,
 } from '../../constants';
+import { formatDossierDate } from '../../services';
 import type {
   ApplicationStatus,
   DossierCardProps,
@@ -59,6 +62,7 @@ jest.mock('lucide-react-native', () => {
 });
 
 const FIXTURE_USER_ID = '550e8400-e29b-41d4-a716-446655440000' as const;
+const FIXTURE_CREATED_AT = '2026-11-20T18:00:00.000Z' as const;
 const EMOJI_PATTERN = /\p{Extended_Pictographic}/u;
 const MIN_TOUCH_TARGET_CLASS =
   `min-h-[${DOSSIER_CARD_DIMENSIONS.MIN_TOUCH_TARGET_PX}px] min-w-[${DOSSIER_CARD_DIMENSIONS.MIN_TOUCH_TARGET_PX}px]`;
@@ -68,7 +72,7 @@ const PHYSICAL_PAYLOAD_FIXTURE: Extract<
   { regime: 'physical' }
 > = {
   applicant: {
-    regime: 'physical',
+    regime: CREDIT_APPLICATION_REGIMES.PHYSICAL,
     values: {
       birthDate: '15-08-1988',
       firstLastName: 'Mora',
@@ -124,7 +128,7 @@ const PHYSICAL_PAYLOAD_FIXTURE: Extract<
       province: 'San José',
     },
   },
-  regime: 'physical',
+  regime: CREDIT_APPLICATION_REGIMES.PHYSICAL,
   selectedBanks: [SELECTED_BANK_CODES.BAC],
   status: APPLICATION_STATUS_VALUES.APPROVED,
   templateVersion: 'v1',
@@ -147,7 +151,7 @@ const LEGAL_PAYLOAD_FIXTURE: Extract<
   { regime: 'legal' }
 > = {
   applicant: {
-    regime: 'legal',
+    regime: CREDIT_APPLICATION_REGIMES.LEGAL,
     values: {
       identificationNumber: '3-101-765432',
       identificationType: 'legal_id',
@@ -198,7 +202,7 @@ const LEGAL_PAYLOAD_FIXTURE: Extract<
       otherIncomes: 0,
     },
   },
-  regime: 'legal',
+  regime: CREDIT_APPLICATION_REGIMES.LEGAL,
   selectedBanks: [SELECTED_BANK_CODES.BAC, SELECTED_BANK_CODES.BNCR],
   status: APPLICATION_STATUS_VALUES.PENDING,
   templateVersion: 'v1',
@@ -221,8 +225,8 @@ const createDossierFixture = (
 ): HistoryDossierItem => ({
   applicantName: 'Sofía Elena Mora Quesada',
   canQuickPrint: true,
-  createdAt: '2026-11-20T18:00:00.000Z',
-  formattedDate: '20 nov 2026',
+  createdAt: FIXTURE_CREATED_AT,
+  formattedDate: formatDossierDate(FIXTURE_CREATED_AT),
   id: 'dossier-approved-1',
   identificationNumber: '1-1456-0789',
   primaryBankLabel: BANK_DISPLAY_LABELS[SELECTED_BANK_CODES.BAC],
@@ -247,6 +251,10 @@ const createProps = (overrides?: Partial<DossierCardProps>): DossierCardProps =>
 describe('DossierCard Component Tests', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   it('renders Approved dossier with APROBADO badge, vehicle/bank/date details, active quick print, and view dossier triggers', () => {
@@ -300,6 +308,7 @@ describe('DossierCard Component Tests', () => {
       disabled: false,
     });
     expect(page.getViewDossierAccessibilityLabel()).toBe(expectedViewA11y);
+    expect(page.getViewDossierAccessibilityRole()).toBe('button');
 
     // Act & Assert: Press callbacks
     page.pressQuickPrint().pressViewDossier();
@@ -309,7 +318,7 @@ describe('DossierCard Component Tests', () => {
     expect(props.onPressViewDossier).toHaveBeenCalledWith(props.dossier);
   });
 
-  it('renders spinner state and blocks duplicate quick print calls when isPrinting is true', () => {
+  it('renders spinner during isPrinting, keeps viewDossier enabled, and disables quick print safely when onPressQuickPrint is omitted', () => {
     // Arrange
     const props = createProps({ isPrinting: true });
 
@@ -328,11 +337,30 @@ describe('DossierCard Component Tests', () => {
       disabled: true,
     });
 
-    // Act: Attempt press while printing
-    page.pressQuickPrint();
+    // Act: Attempt quick print while printing, and open dossier
+    page.pressQuickPrint().pressViewDossier();
 
     // Assert
     expect(props.onPressQuickPrint).not.toHaveBeenCalled();
+    expect(props.onPressViewDossier).toHaveBeenCalledTimes(1);
+    expect(props.onPressViewDossier).toHaveBeenCalledWith(props.dossier);
+
+    // Act: Rerender Approved card with stray isPrinting: true and omitted onPressQuickPrint
+    const noQuickPrintProps = createProps({
+      isPrinting: true,
+      onPressQuickPrint: undefined,
+    });
+    page.rerender(noQuickPrintProps);
+
+    // Assert: Quick Print disabled cleanly at DESIGN.md 40% opacity with no spinner
+    expect(page.queryActivityIndicator()).toBeNull();
+    expect(page.isQuickPrintDisabled()).toBe(true);
+    expect(page.getQuickPrintAccessibilityState()).toEqual({ disabled: true });
+    expect(page.getButtonStyleClasses('quickPrint')).toContain(
+      DOSSIER_CARD_STYLES.QUICK_PRINT_BUTTON_DISABLED,
+    );
+    expect(page.getButtonStyleClasses('quickPrint')).toContain('opacity-40');
+    page.pressQuickPrint();
   });
 
   it('locks quick print cleanly on Pending, Draft, Approved without canQuickPrint, and ignores isPrinting when unapproved', () => {
@@ -375,6 +403,18 @@ describe('DossierCard Component Tests', () => {
 
     // Assert: Draft locked state
     expect(page.getByText(esCR.history.badges.draft)).toBeTruthy();
+    expect(
+      page.getStatusHelperMessageNode(esCR.history.cards.printLockedMessage),
+    ).toBeTruthy();
+    expect(page.getButtonStyleClasses('quickPrint')).toContain('opacity-40');
+    expect(
+      page
+        .getDecorativeIconAccessibilityProps()
+        .some(
+          (iconProps) =>
+            iconProps.color === DOSSIER_CARD_COLORS.SECONDARY_TEXT,
+        ),
+    ).toBe(true);
     expect(page.isQuickPrintDisabled()).toBe(true);
     page.pressQuickPrint();
     expect(draftProps.onPressQuickPrint).not.toHaveBeenCalled();
@@ -444,16 +484,25 @@ describe('DossierCard Component Tests', () => {
     expect(page.getButtonStyleClasses('retry')).toContain(
       DOSSIER_CARD_STYLES.RETRY_BUTTON_DISABLED,
     );
+    expect(page.getButtonStyleClasses('retry')).toContain('opacity-40');
+    expect(page.getRetryButtonTextClasses()).toContain(
+      'text-status-rejected-text',
+    );
     page.pressRetry();
   });
 
-  it('renders legal entity dossiers, satisfies 48x48 touch targets, marks decorative SVG icons non-accessible, handles unknown status safely, and contains zero emojis', () => {
+  it('renders legal entity dossiers, truncates 60+ char names cleanly, supports scoped HISTORY_TEST_IDS, satisfies 48x48 touch targets, hides decorative SVG icons, warns on unknown/nullish status once per change in __DEV__, and contains zero emojis', () => {
     // Arrange
+    const warnSpy = jest
+      .spyOn(console, 'warn')
+      .mockImplementation(() => undefined);
+    const longLegalName =
+      'Corporación Agroindustrial e Importadora Metropolitana del Pacífico Sur S.A.';
     const legalDossier = createDossierFixture({
-      applicantName: 'Logística Integral del Pacífico S.A.',
+      applicantName: longLegalName,
       canQuickPrint: false,
       id: 'dossier-legal-1',
-      identificationNumber: '3-101-765432',
+      identificationNumber: '3-101-765432-LONG-CODE-99887766',
       primaryBankLabel: `${BANK_DISPLAY_LABELS[SELECTED_BANK_CODES.BAC]}${HISTORY_INTERNAL_STRINGS.SPACE}${esCR.history.cards.additionalBanksTemplate.replace(
         HISTORY_TEMPLATE_TOKENS.COUNT,
         '1',
@@ -464,18 +513,50 @@ describe('DossierCard Component Tests', () => {
       status: APPLICATION_STATUS_VALUES.PENDING,
       vehicleSummary: 'BYD Yuan Pro 2026',
     });
-    const legalProps = createProps({ dossier: legalDossier });
+    const scopedTestIds = {
+      quickPrintButton: `${HISTORY_TEST_IDS.CARD_PRINT_BUTTON_PREFIX}${legalDossier.id}`,
+      retryButton: `${HISTORY_TEST_IDS.CARD_RETRY_BUTTON_PREFIX}${legalDossier.id}`,
+      root: `${HISTORY_TEST_IDS.CARD_PREFIX}${legalDossier.id}`,
+      statusBadge: `${HISTORY_TEST_IDS.CARD_BADGE_PREFIX}${legalDossier.id}`,
+      viewDossierButton: `${HISTORY_TEST_IDS.CARD_VIEW_BUTTON_PREFIX}${legalDossier.id}`,
+    };
+    const legalProps = createProps({
+      dossier: legalDossier,
+      testIds: scopedTestIds,
+    });
 
     // Act
     const page = DossierCardPageObject.render(legalProps);
 
-    // Assert: Legal entity rendering & truncation
+    // Assert: Scoped HISTORY_TEST_IDS + legal entity rendering & truncation
+    expect(page.hasElementWithTestId(scopedTestIds.root)).toBe(true);
+    expect(page.hasElementWithTestId(scopedTestIds.statusBadge)).toBe(true);
+    expect(page.hasElementWithTestId(scopedTestIds.quickPrintButton)).toBe(
+      true,
+    );
+    expect(page.hasElementWithTestId(scopedTestIds.viewDossierButton)).toBe(
+      true,
+    );
+    expect(warnSpy).not.toHaveBeenCalled();
+
     const applicantNode = page.getApplicantNameNode(legalDossier.applicantName);
     const idNode = page.getIdentificationNode(
       legalDossier.identificationNumber,
     );
     expect(applicantNode.props.numberOfLines).toBe(1);
+    expect(page.getApplicantEllipsizeMode(legalDossier.applicantName)).toBe(
+      'tail',
+    );
     expect(idNode.props.numberOfLines).toBe(1);
+    expect(page.getIdEllipsizeMode(legalDossier.identificationNumber)).toBe(
+      'tail',
+    );
+    expect(page.getStatusBadgeEllipsizeMode()).toBe('tail');
+    expect(page.getHeaderInfoStyleClasses(legalDossier.applicantName)).toContain(
+      'min-w-0',
+    );
+    expect(page.getStatusBadgeContainerClasses()).toContain('shrink-0');
+    expect(page.getActionsRowStyleClasses()).toContain('flex-wrap');
     expect(page.getPrimaryBankNode(legalDossier.primaryBankLabel)).toBeTruthy();
 
     // Assert: Minimum 48x48px touch targets
@@ -486,12 +567,13 @@ describe('DossierCard Component Tests', () => {
       MIN_TOUCH_TARGET_CLASS,
     );
 
-    // Assert: Decorative Lucide SVG icons hidden from screen readers
+    // Assert: Decorative Lucide SVG icons hidden from screen readers and use registered colors
     const iconA11yProps = page.getDecorativeIconAccessibilityProps();
     expect(iconA11yProps.length).toBeGreaterThan(0);
     iconA11yProps.forEach((iconProps) => {
       expect(iconProps.accessible).toBe(false);
       expect(iconProps.importantForAccessibility).toBe('no');
+      expect(iconProps.color).not.toBe('#9CA3AF');
     });
 
     // Assert: Zero emojis in rendered texts
@@ -499,27 +581,80 @@ describe('DossierCard Component Tests', () => {
       expect(EMOJI_PATTERN.test(renderedText)).toBe(false);
     });
 
-    // Act: Check Rejected touch target & fallback on unexpected runtime status
+    // Act: Check Rejected touch target & scoped retry testID
     page.rerender(
       createProps({
         dossier: createDossierFixture({
+          id: legalDossier.id,
           status: APPLICATION_STATUS_VALUES.REJECTED,
         }),
+        testIds: scopedTestIds,
       }),
     );
+    expect(page.hasElementWithTestId(scopedTestIds.retryButton)).toBe(true);
     expect(page.getButtonStyleClasses('retry')).toContain(
       MIN_TOUCH_TARGET_CLASS,
     );
+    expect(warnSpy).not.toHaveBeenCalled();
 
+    // Act: Fallback & __DEV__ warning on unexpected runtime status
     page.rerender(
       createProps({
         dossier: createDossierFixture({
           canQuickPrint: false,
+          id: 'dossier-unknown-status',
           status: 'UnexpectedStatus' as ApplicationStatus,
         }),
+        isPrinting: false,
       }),
     );
     expect(page.getByText(esCR.history.badges.draft)).toBeTruthy();
     expect(page.isQuickPrintDisabled()).toBe(true);
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(warnSpy).toHaveBeenCalledWith(
+      DOSSIER_CARD_INTERNAL_STRINGS.LOG_UNKNOWN_STATUS,
+      {
+        dossierId: 'dossier-unknown-status',
+        status: 'UnexpectedStatus',
+      },
+    );
+
+    // Unrelated rerender must not repeat the warning
+    page.rerender(
+      createProps({
+        dossier: createDossierFixture({
+          canQuickPrint: false,
+          id: 'dossier-unknown-status',
+          status: 'UnexpectedStatus' as ApplicationStatus,
+        }),
+        isPrinting: true,
+      }),
+    );
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+
+    // Nullish/empty status & blank applicant fields must fall back safely without throwing or leaking "undefined"
+    page.rerender(
+      createProps({
+        dossier: createDossierFixture({
+          applicantName: '',
+          canQuickPrint: false,
+          id: 'dossier-nullish-status',
+          identificationNumber: '',
+          status: null as unknown as ApplicationStatus,
+        }),
+      }),
+    );
+    expect(page.getByText(esCR.history.badges.draft)).toBeTruthy();
+    expect(
+      page.getApplicantNameNode(esCR.history.cards.applicantFallback),
+    ).toBeTruthy();
+    expect(
+      page.getIdentificationNode(esCR.history.cards.identificationFallback),
+    ).toBeTruthy();
+    expect(page.getQuickPrintAccessibilityLabel()).toContain(
+      esCR.history.cards.applicantFallback,
+    );
+    expect(page.getQuickPrintAccessibilityLabel()).not.toContain('undefined');
+    expect(warnSpy).toHaveBeenCalledTimes(2);
   });
 });
