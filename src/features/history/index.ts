@@ -1,8 +1,9 @@
-export { DossierCard } from './components';
+export { DossierCard, NotificationsPanelView } from './components';
 
 export {
   APPLICATION_STATUS_VALUES,
   BANK_DISPLAY_LABELS,
+  buildNotificationItemTestId,
   CREDIT_APPLICATION_REGIMES,
   DOSSIER_CARD_COLORS,
   DOSSIER_CARD_DIMENSIONS,
@@ -24,6 +25,13 @@ export {
   HISTORY_TEMPLATE_TOKENS,
   HISTORY_TEST_IDS,
   HISTORY_TIME_UNITS_MS,
+  NOTIFICATIONS_PANEL_COLORS,
+  NOTIFICATIONS_PANEL_DIMENSIONS,
+  NOTIFICATIONS_PANEL_INTERNAL_STRINGS,
+  NOTIFICATIONS_PANEL_STATUS_STYLES,
+  NOTIFICATIONS_PANEL_STYLES,
+  NOTIFICATIONS_PANEL_TEMPLATE_TOKENS,
+  NOTIFICATIONS_PANEL_TEST_IDS,
 } from './constants';
 
 export { useHistoryViewModel } from './hooks';
@@ -57,6 +65,9 @@ export type {
   HistoryErrorCode,
   HistoryStatusFilter,
   MasterCreditApplicationPayload,
+  NotificationsPanelViewProps,
+  NotificationsPanelViewTestIds,
+  NotificationStatusStyle,
   SelectedBankCode,
   UseHistoryViewModelResult,
 } from './types';
