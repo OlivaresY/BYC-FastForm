@@ -2,6 +2,7 @@ export type {
   DossierCardProps,
   DossierCardStatusStyle,
   DossierCardTestIds,
+  DossierStatusTokenSet,
 } from './DossierCard.types';
 
 export type {

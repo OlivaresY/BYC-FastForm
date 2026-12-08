@@ -29,10 +29,15 @@ export const HISTORY_DATE_LIMITS = {
   // America/Costa_Rica observes fixed UTC-6 year-round with no DST.
   COSTA_RICA_UTC_OFFSET_MS: -21600000,
   DATE_ONLY_PATTERN: /^(\d{4})-(\d{2})-(\d{2})$/,
+  HOURS_PER_HALF_DAY: 12,
   MAX_RELATIVE_DAYS: 7,
+  MIDNIGHT_HOUR: 0,
   MIN_MONTH_NUMBER: 1,
   PAD_WIDTH_CHARS: 2,
   PAD_ZERO_CHAR: '0',
+  SHORT_TZ_OFFSET_PATTERN:
+    /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?[+-]\d{2})$/,
+  TIMESTAMP_SPACE_PATTERN: /^(\d{4}-\d{2}-\d{2}) (\d{2}:)/,
 } as const;
 
 export const HISTORY_DB_COLUMNS = {
@@ -105,13 +110,17 @@ export const HISTORY_EVENT_NAMES = {
 
 export const HISTORY_INTERNAL_STRINGS = {
   ABORT_ERROR_NAME: 'AbortError',
+  DATE_TIME_SEPARATOR: ', ',
   EMPTY: '',
+  ISO_TIMESTAMP_SPACE_REPLACEMENT: '$1T$2',
   LOG_FETCH_FAILED:
     '[history.service] Failed to fetch advisor credit applications:',
   LOG_FETCH_UNEXPECTED:
     '[history.service] Unexpected error fetching advisor credit applications:',
   LOG_QUICK_PRINT_FAILED: '[useHistoryViewModel] Quick print failed:',
+  SHORT_OFFSET_REPLACEMENT: '$1:00',
   SPACE: ' ',
+  TIME_SEPARATOR: ':',
 } as const;
 
 export const HISTORY_PAGINATION_MODES = {

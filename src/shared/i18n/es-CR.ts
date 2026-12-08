@@ -385,6 +385,7 @@ export const esCR = {
       viewDossierButtonA11y: 'Ver expediente de {{applicant}}',
     },
     dates: {
+      amLabel: 'AM',
       monthsShort: [
         'ene',
         'feb',
@@ -399,6 +400,7 @@ export const esCR = {
         'nov',
         'dic',
       ],
+      pmLabel: 'PM',
     },
     empty: {
       filteredSubtitle:

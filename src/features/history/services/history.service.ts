@@ -384,6 +384,28 @@ const formatDateComponents = (
   return `${paddedDay}${HISTORY_INTERNAL_STRINGS.SPACE}${monthShort}${HISTORY_INTERNAL_STRINGS.SPACE}${year}`;
 };
 
+const parseTimestampToCostaRicaDate = (trimmedDate: string): Date | null => {
+  const normalizedTimestamp = trimmedDate
+    .replace(
+      HISTORY_DATE_LIMITS.TIMESTAMP_SPACE_PATTERN,
+      HISTORY_INTERNAL_STRINGS.ISO_TIMESTAMP_SPACE_REPLACEMENT,
+    )
+    .replace(
+      HISTORY_DATE_LIMITS.SHORT_TZ_OFFSET_PATTERN,
+      HISTORY_INTERNAL_STRINGS.SHORT_OFFSET_REPLACEMENT,
+    );
+
+  const parsedTimestampMs = Date.parse(normalizedTimestamp);
+  if (Number.isNaN(parsedTimestampMs)) {
+    return null;
+  }
+
+  const costaRicaDate = new Date(
+    parsedTimestampMs + HISTORY_DATE_LIMITS.COSTA_RICA_UTC_OFFSET_MS,
+  );
+  return Number.isNaN(costaRicaDate.getTime()) ? null : costaRicaDate;
+};
+
 export const formatDossierDate = (
   isoDate: string,
   copy: HistoryCopy = esCR.history,
@@ -418,14 +440,10 @@ export const formatDossierDate = (
     return formatDateComponents(year, monthIndex, day, copy);
   }
 
-  const parsedTimestampMs = Date.parse(trimmedDate);
-  if (Number.isNaN(parsedTimestampMs)) {
+  const costaRicaDate = parseTimestampToCostaRicaDate(trimmedDate);
+  if (!costaRicaDate) {
     return copy.cards.dateFallback;
   }
-
-  const costaRicaDate = new Date(
-    parsedTimestampMs + HISTORY_DATE_LIMITS.COSTA_RICA_UTC_OFFSET_MS,
-  );
 
   return formatDateComponents(
     costaRicaDate.getUTCFullYear(),
@@ -433,6 +451,62 @@ export const formatDossierDate = (
     costaRicaDate.getUTCDate(),
     copy,
   );
+};
+
+export const formatDossierDateTime = (
+  isoDate: string,
+  copy: HistoryCopy = esCR.history,
+): string => {
+  if (typeof isoDate !== 'string') {
+    return copy.cards.dateFallback;
+  }
+
+  const trimmedDate = isoDate.trim();
+  if (trimmedDate.length === 0) {
+    return copy.cards.dateFallback;
+  }
+
+  if (HISTORY_DATE_LIMITS.DATE_ONLY_PATTERN.test(trimmedDate)) {
+    return formatDossierDate(trimmedDate, copy);
+  }
+
+  const costaRicaDate = parseTimestampToCostaRicaDate(trimmedDate);
+  if (!costaRicaDate) {
+    return copy.cards.dateFallback;
+  }
+
+  const formattedDate = formatDateComponents(
+    costaRicaDate.getUTCFullYear(),
+    costaRicaDate.getUTCMonth(),
+    costaRicaDate.getUTCDate(),
+    copy,
+  );
+
+  if (formattedDate === copy.cards.dateFallback) {
+    return copy.cards.dateFallback;
+  }
+
+  const hours24 = costaRicaDate.getUTCHours();
+  const minutes = costaRicaDate.getUTCMinutes();
+  const periodLabel =
+    hours24 >= HISTORY_DATE_LIMITS.HOURS_PER_HALF_DAY
+      ? copy.dates.pmLabel
+      : copy.dates.amLabel;
+  const remainderHour = hours24 % HISTORY_DATE_LIMITS.HOURS_PER_HALF_DAY;
+  const hour12 =
+    remainderHour === HISTORY_DATE_LIMITS.MIDNIGHT_HOUR
+      ? HISTORY_DATE_LIMITS.HOURS_PER_HALF_DAY
+      : remainderHour;
+  const paddedHour = String(hour12).padStart(
+    HISTORY_DATE_LIMITS.PAD_WIDTH_CHARS,
+    HISTORY_DATE_LIMITS.PAD_ZERO_CHAR,
+  );
+  const paddedMinute = String(minutes).padStart(
+    HISTORY_DATE_LIMITS.PAD_WIDTH_CHARS,
+    HISTORY_DATE_LIMITS.PAD_ZERO_CHAR,
+  );
+
+  return `${formattedDate}${HISTORY_INTERNAL_STRINGS.DATE_TIME_SEPARATOR}${paddedHour}${HISTORY_INTERNAL_STRINGS.TIME_SEPARATOR}${paddedMinute}${HISTORY_INTERNAL_STRINGS.SPACE}${periodLabel}`;
 };
 
 export const formatNotificationRelativeTime = (

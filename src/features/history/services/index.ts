@@ -1,6 +1,7 @@
 export {
   fetchAdvisorCreditApplications,
   formatDossierDate,
+  formatDossierDateTime,
   formatNotificationRelativeTime,
   HistoryServiceError,
   isHistoryServiceError,
