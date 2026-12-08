@@ -9,6 +9,7 @@ import {
 import { formatDossierDate } from '../services';
 import type {
   DossierNotificationItem,
+  DossierNotificationStatus,
   NotificationsPanelViewProps,
 } from '../types';
 import { NotificationsPanelView } from './NotificationsPanelView';
@@ -18,6 +19,7 @@ const STORY_WRAPPER_TITLES = {
   EMPTY: 'Abrir Notificaciones (Vacío)',
   LONG_LIST: 'Abrir Notificaciones (Lista larga)',
   MIXED: 'Abrir Notificaciones (1 nueva)',
+  UNKNOWN_FALLBACK: 'Abrir Notificaciones (Estado neutral)',
 } as const;
 
 const STORY_HISTORIC_DATE = '2026-11-10T16:00:00.000Z' as const;
@@ -193,6 +195,20 @@ const LONG_SCROLLABLE_NOTIFICATIONS: DossierNotificationItem[] = [
   },
 ];
 
+const UNKNOWN_STATUS_NOTIFICATIONS: DossierNotificationItem[] = [
+  {
+    applicantName: 'Luis Diego Alfaro Méndez',
+    description: '',
+    dossierId: 'dossier-story-unknown-1',
+    id: 'notif-unknown-1',
+    isRead: false,
+    relativeTime: esCR.history.relativeTime.justNow,
+    status: 'UnexpectedStatus' as unknown as DossierNotificationStatus,
+    title: '',
+  },
+  MIXED_NOTIFICATIONS[1],
+];
+
 interface NotificationsPanelStoryPreviewProps
   extends NotificationsPanelViewProps {
   wrapperTitle: string;
@@ -231,7 +247,6 @@ const meta = {
     onClose: handleStoryAction,
     onMarkAllRead: handleStoryAction,
     onPressNotification: handleStoryAction,
-    unreadCount: 1,
   },
   component: NotificationsPanelView,
   title: 'Features/History/NotificationsPanelView',
@@ -244,7 +259,6 @@ type Story = StoryObj<typeof meta>;
 export const MixedUnreadAndRead: Story = {
   args: {
     notifications: MIXED_NOTIFICATIONS,
-    unreadCount: 1,
   },
   render: (args) => (
     <NotificationsPanelStoryPreview
@@ -257,7 +271,6 @@ export const MixedUnreadAndRead: Story = {
 export const AllRead: Story = {
   args: {
     notifications: ALL_READ_NOTIFICATIONS,
-    unreadCount: 0,
   },
   render: (args) => (
     <NotificationsPanelStoryPreview
@@ -270,7 +283,6 @@ export const AllRead: Story = {
 export const EmptyState: Story = {
   args: {
     notifications: [],
-    unreadCount: 0,
   },
   render: (args) => (
     <NotificationsPanelStoryPreview
@@ -283,12 +295,23 @@ export const EmptyState: Story = {
 export const LongApplicantAndScrollableList: Story = {
   args: {
     notifications: LONG_SCROLLABLE_NOTIFICATIONS,
-    unreadCount: 2,
   },
   render: (args) => (
     <NotificationsPanelStoryPreview
       {...args}
       wrapperTitle={STORY_WRAPPER_TITLES.LONG_LIST}
+    />
+  ),
+};
+
+export const UnknownStatusFallback: Story = {
+  args: {
+    notifications: UNKNOWN_STATUS_NOTIFICATIONS,
+  },
+  render: (args) => (
+    <NotificationsPanelStoryPreview
+      {...args}
+      wrapperTitle={STORY_WRAPPER_TITLES.UNKNOWN_FALLBACK}
     />
   ),
 };

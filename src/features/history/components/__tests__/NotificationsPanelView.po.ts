@@ -1,7 +1,8 @@
 import { fireEvent, render, type RenderResult } from '@testing-library/react-native';
 import React from 'react';
-import { Modal, Text, type AccessibilityState } from 'react-native';
+import { Modal, StyleSheet, Text, type AccessibilityState } from 'react-native';
 import type { ReactTestInstance } from 'react-test-renderer';
+import { esCR } from '@/shared/i18n';
 import {
   buildNotificationItemTestId,
   HISTORY_INTERNAL_STRINGS,
@@ -124,16 +125,6 @@ export class NotificationsPanelViewPageObject {
       ),
     );
 
-  public queryNotificationRow = (
-    notificationId: string,
-  ): ReactTestInstance | null =>
-    this.screen.queryByTestId(
-      buildNotificationItemTestId(
-        this.resolvedTestIds.itemPrefix,
-        notificationId,
-      ),
-    );
-
   public queryUnreadDot = (
     notificationId: string,
   ): ReactTestInstance | null =>
@@ -204,6 +195,24 @@ export class NotificationsPanelViewPageObject {
   public getBackdropAccessibilityRole = (): string | undefined =>
     this.backdrop.props.accessibilityRole as string | undefined;
 
+  private findDirectPanelChildContaining = (
+    node: ReactTestInstance | null,
+  ): ReactTestInstance | null => {
+    let cursor: ReactTestInstance | null = node;
+
+    while (cursor && cursor.parent) {
+      if (cursor.parent === this.panel) {
+        return cursor;
+      }
+      cursor = cursor.parent;
+    }
+
+    return null;
+  };
+
+  public getPanelContainerClasses = (): string =>
+    String(this.panel.props.className ?? HISTORY_INTERNAL_STRINGS.EMPTY);
+
   public getHeaderTitleAccessibilityRole = (
     expectedTitle: string,
   ): string | undefined =>
@@ -216,9 +225,25 @@ export class NotificationsPanelViewPageObject {
     );
 
   public getHeaderRowClasses = (): string => {
-    const headerRow = this.panel.children[0] as ReactTestInstance | undefined;
+    const headerTitleNode = this.screen.queryByText(
+      esCR.history.notifications.title,
+    );
+    const headerRow = this.findDirectPanelChildContaining(headerTitleNode);
     return String(headerRow?.props?.className ?? HISTORY_INTERNAL_STRINGS.EMPTY);
   };
+
+  public getFooterRowClasses = (): string => {
+    const footerRow = this.findDirectPanelChildContaining(this.closeButton);
+    return String(footerRow?.props?.className ?? HISTORY_INTERNAL_STRINGS.EMPTY);
+  };
+
+  public getListClasses = (): string =>
+    String(this.list.props.className ?? HISTORY_INTERNAL_STRINGS.EMPTY);
+
+  public getListResolvedStyle = (): Record<string, unknown> =>
+    (StyleSheet.flatten(this.list.props.style) as
+      | Record<string, unknown>
+      | undefined) ?? {};
 
   public getUnreadBadgeClasses = (): string =>
     String(this.unreadBadge.props.className ?? HISTORY_INTERNAL_STRINGS.EMPTY);
@@ -295,12 +320,37 @@ export class NotificationsPanelViewPageObject {
       | string
       | undefined;
 
+  public getNotificationRowAccessibilityHint = (
+    notificationId: string,
+  ): string | undefined =>
+    this.getNotificationRow(notificationId).props.accessibilityHint as
+      | string
+      | undefined;
+
   public getNotificationRowAccessibilityRole = (
     notificationId: string,
   ): string | undefined =>
     this.getNotificationRow(notificationId).props.accessibilityRole as
       | string
       | undefined;
+
+  public getNotificationRowAccessibilityState = (
+    notificationId: string,
+  ): AccessibilityState | undefined =>
+    this.getNotificationRow(notificationId).props.accessibilityState as
+      | AccessibilityState
+      | undefined;
+
+  public getNotificationTitleClasses = (
+    notificationId: string,
+    expectedTitle: string,
+  ): string => {
+    const titleNode = this.getNotificationRow(notificationId).findAll(
+      (node) => node.type === Text && node.props?.children === expectedTitle,
+    )[0];
+
+    return String(titleNode?.props?.className ?? HISTORY_INTERNAL_STRINGS.EMPTY);
+  };
 
   public getNotificationIconBadgeClasses = (notificationId: string): string => {
     const iconBadgeNode = this.getNotificationRow(notificationId).findAll(

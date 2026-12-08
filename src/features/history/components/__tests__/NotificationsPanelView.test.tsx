@@ -7,6 +7,8 @@ import {
   NOTIFICATIONS_PANEL_COLORS,
   NOTIFICATIONS_PANEL_DIMENSIONS,
   NOTIFICATIONS_PANEL_INTERNAL_STRINGS,
+  NOTIFICATIONS_PANEL_STATUS_KEYS,
+  NOTIFICATIONS_PANEL_STATUS_STYLES,
   NOTIFICATIONS_PANEL_STYLES,
 } from '../../constants';
 import type {
@@ -50,11 +52,13 @@ jest.mock('lucide-react-native', () => {
   return {
     BellOff: createMockIcon('BellOff'),
     CheckCircle: createMockIcon('CheckCircle'),
+    Info: createMockIcon('Info'),
     XCircle: createMockIcon('XCircle'),
   };
 });
 
 const EMOJI_PATTERN = /\p{Extended_Pictographic}/u;
+const LEGACY_FIXED_LIST_HEIGHT_CLASS = 'max-h-[360px]' as const;
 const MIN_TOUCH_TARGET_CLASS =
   `min-h-[${NOTIFICATIONS_PANEL_DIMENSIONS.MIN_TOUCH_TARGET_PX}px]`;
 
@@ -139,8 +143,11 @@ describe('NotificationsPanelView Component Tests', () => {
     const visibleProps = createProps({ isVisible: true });
     page.rerender(visibleProps);
 
-    // Assert: Header, sibling backdrop (no button ancestor trap), modal a11y & footer visible
+    // Assert: Header, flexible scroll modal layout, sibling backdrop, modal a11y & pinned footer
     expect(page.panel).toBeTruthy();
+    expect(page.queryEmptyState()).toBeNull();
+    expect(page.getPanelContainerClasses()).toContain('max-h-[85%]');
+    expect(page.getPanelContainerClasses()).toContain('overflow-hidden');
     expect(page.getPanelAccessibilityViewIsModal()).toBe(true);
     expect(page.getIsPanelNestedInsideBackdrop()).toBe(false);
     expect(
@@ -149,7 +156,17 @@ describe('NotificationsPanelView Component Tests', () => {
     expect(
       page.getHeaderTitleClasses(esCR.history.notifications.title),
     ).toContain('flex-shrink');
+    expect(page.getHeaderRowClasses()).toContain('shrink-0');
     expect(page.getHeaderRowClasses()).not.toContain('border-b');
+    expect(page.getFooterRowClasses()).toContain('shrink-0');
+    expect(page.getListClasses()).toContain(
+      NOTIFICATIONS_PANEL_STYLES.LIST_SCROLLABLE,
+    );
+    expect(page.getListClasses()).toContain('flex-shrink');
+    expect(page.getListClasses()).not.toContain(LEGACY_FIXED_LIST_HEIGHT_CLASS);
+    expect(page.getListResolvedStyle().flexGrow).toBe(
+      NOTIFICATIONS_PANEL_DIMENSIONS.LIST_FLEX_GROW,
+    );
     expect(page.getBackdropAccessibilityRole()).toBe('button');
     expect(page.getBackdropAccessibilityLabel()).toBe(
       esCR.history.notifications.backdropA11y,
@@ -170,9 +187,9 @@ describe('NotificationsPanelView Component Tests', () => {
     expect(visibleProps.onClose).toHaveBeenCalledTimes(3);
   });
 
-  it('displays singular and plural unread count badges, hides badge at 0, and disables Marcar leídas when unreadCount is 0 or handler omitted', () => {
-    // Arrange: 1 unread
-    const singularProps = createProps({ unreadCount: 1 });
+  it('derives unread badge and Marcar leídas state strictly from notifications even when unreadCount prop is omitted or desynchronized', () => {
+    // Arrange: 1 unread notification in list (unreadCount omitted)
+    const singularProps = createProps({ unreadCount: undefined });
     const page = NotificationsPanelViewPageObject.render(singularProps);
 
     // Assert: Singular borderless badge + active button
@@ -194,8 +211,18 @@ describe('NotificationsPanelView Component Tests', () => {
     page.pressMarkAllRead();
     expect(singularProps.onMarkAllRead).toHaveBeenCalledTimes(1);
 
-    // Act: Rerender with plural unread count (3)
-    page.rerender(createProps({ unreadCount: 3 }));
+    // Act: Rerender with 3 unread notifications (without passing unreadCount)
+    page.rerender(
+      createProps({
+        notifications: [
+          createNotificationFixture({ id: 'unread-1', isRead: false }),
+          createNotificationFixture({ id: 'unread-2', isRead: false }),
+          createNotificationFixture({ id: 'unread-3', isRead: false }),
+          createNotificationFixture({ id: 'read-4', isRead: true }),
+        ],
+        unreadCount: undefined,
+      }),
+    );
     expect(
       page.getByText(
         esCR.history.notifications.unreadCountBadge.replace(
@@ -205,12 +232,26 @@ describe('NotificationsPanelView Component Tests', () => {
       ),
     ).toBeTruthy();
 
-    // Act: Rerender with unreadCount = 0
-    const zeroProps = createProps({ unreadCount: 0 });
-    page.rerender(zeroProps);
+    // Act: Desynced prop guard — unreadCount: 5 while all items are read must derive 0
+    const allReadDesyncedProps = createProps({
+      notifications: [
+        createNotificationFixture({ id: 'read-only-1', isRead: true }),
+        createNotificationFixture({ id: 'read-only-2', isRead: true }),
+      ],
+      unreadCount: 5,
+    });
+    page.rerender(allReadDesyncedProps);
 
-    // Assert: Badge hidden & button disabled at DESIGN.md 40% opacity
+    // Assert: Badge hidden, stale count not rendered, button disabled at 40% opacity
     expect(page.queryUnreadBadge()).toBeNull();
+    expect(
+      page.queryByText(
+        esCR.history.notifications.unreadCountBadge.replace(
+          HISTORY_TEMPLATE_TOKENS.COUNT,
+          '5',
+        ),
+      ),
+    ).toBeNull();
     expect(page.isMarkAllReadDisabled()).toBe(true);
     expect(page.getMarkAllReadAccessibilityState()).toEqual({ disabled: true });
     expect(page.getMarkAllReadButtonClasses()).toContain(
@@ -218,23 +259,53 @@ describe('NotificationsPanelView Component Tests', () => {
     );
     expect(page.getMarkAllReadButtonClasses()).toContain('opacity-40');
     page.pressMarkAllRead();
-    expect(zeroProps.onMarkAllRead).not.toHaveBeenCalled();
+    expect(allReadDesyncedProps.onMarkAllRead).not.toHaveBeenCalled();
 
-    // Act: Negative and NaN unreadCount clamp safely to 0 without leaking negative text
-    const negativeProps = createProps({ unreadCount: -3 });
-    page.rerender(negativeProps);
-    expect(page.queryUnreadBadge()).toBeNull();
-    expect(page.isMarkAllReadDisabled()).toBe(true);
-    expect(page.getMarkAllReadButtonClasses()).toContain('opacity-40');
-
-    page.rerender(createProps({ unreadCount: Number.NaN }));
-    expect(page.queryUnreadBadge()).toBeNull();
-    expect(page.isMarkAllReadDisabled()).toBe(true);
-
-    // Act: Omitted onMarkAllRead even when unreadCount > 0
+    // Act: Desynced prop guard — unreadCount: -3 / NaN / 0 while 2 items remain unread derives 2
     page.rerender(
-      createProps({ onMarkAllRead: undefined, unreadCount: 2 }),
+      createProps({
+        notifications: [
+          createNotificationFixture({ id: 'still-unread-1', isRead: false }),
+          createNotificationFixture({ id: 'still-unread-2', isRead: false }),
+        ],
+        unreadCount: -3,
+      }),
     );
+    expect(
+      page.getByText(
+        esCR.history.notifications.unreadCountBadge.replace(
+          HISTORY_TEMPLATE_TOKENS.COUNT,
+          '2',
+        ),
+      ),
+    ).toBeTruthy();
+    expect(page.isMarkAllReadDisabled()).toBe(false);
+
+    page.rerender(
+      createProps({
+        notifications: [
+          createNotificationFixture({ id: 'nan-unread-1', isRead: false }),
+        ],
+        unreadCount: Number.NaN,
+      }),
+    );
+    expect(
+      page.getByText(esCR.history.notifications.unreadCountSingular),
+    ).toBeTruthy();
+    expect(page.isMarkAllReadDisabled()).toBe(false);
+
+    // Act: Empty notifications list with stray unreadCount > 0 derives 0 unread
+    page.rerender(
+      createProps({
+        notifications: [],
+        unreadCount: 4,
+      }),
+    );
+    expect(page.queryUnreadBadge()).toBeNull();
+    expect(page.isMarkAllReadDisabled()).toBe(true);
+
+    // Act: Omitted onMarkAllRead even when unread notifications exist
+    page.rerender(createProps({ onMarkAllRead: undefined }));
     expect(page.isMarkAllReadDisabled()).toBe(true);
     expect(page.getMarkAllReadAccessibilityState()).toEqual({ disabled: true });
     expect(page.getMarkAllReadButtonClasses()).toContain('opacity-40');
@@ -300,16 +371,28 @@ describe('NotificationsPanelView Component Tests', () => {
       },
     ]);
 
-    // Assert: Full accessibility label & role on rows
+    // Assert: Full accessibility label, dynamic row hint (no selected state), & role on rows
     expect(page.getNotificationRowAccessibilityRole('rejected-1')).toBe(
       'button',
     );
     expect(page.getNotificationRowAccessibilityLabel('rejected-1')).toContain(
       esCR.history.notifications.unreadStateLabel,
     );
+    expect(page.getNotificationRowAccessibilityHint('rejected-1')).toBe(
+      esCR.history.notifications.unreadRowHint,
+    );
+    expect(
+      page.getNotificationRowAccessibilityState('rejected-1')?.selected,
+    ).toBeUndefined();
     expect(page.getNotificationRowAccessibilityLabel('approved-1')).toContain(
       esCR.history.notifications.readStateLabel,
     );
+    expect(page.getNotificationRowAccessibilityHint('approved-1')).toBe(
+      esCR.history.notifications.readRowHint,
+    );
+    expect(
+      page.getNotificationRowAccessibilityState('approved-1')?.selected,
+    ).toBeUndefined();
 
     // Act & Assert: Press rows triggers exact notification payload
     page.pressNotification('rejected-1').pressNotification('approved-1');
@@ -449,21 +532,64 @@ describe('NotificationsPanelView Component Tests', () => {
       },
     ]);
 
-    // Act: Render unknown runtime status & verify __DEV__ diagnostic fallback + once-per-status emission
+    // Act: Render unknown runtime status & verify neutral fallback, Info icon & once-per-status __DEV__ warning
+    const neutralStatusStyle =
+      NOTIFICATIONS_PANEL_STATUS_STYLES[NOTIFICATIONS_PANEL_STATUS_KEYS.UNKNOWN];
     page.rerender(
       createProps({
         notifications: [
           createNotificationFixture({
+            description: undefined as unknown as string,
             id: 'unknown-status-1',
             status: 'UnexpectedStatus' as DossierNotificationStatus,
+            title: '',
           }),
         ],
-        unreadCount: 1,
       }),
     );
 
+    expect(page.getNotificationIconBadgeClasses('unknown-status-1')).toBe(
+      neutralStatusStyle.iconContainerClassName,
+    );
     expect(page.getNotificationIconBadgeClasses('unknown-status-1')).toContain(
-      'bg-status-rejected-bg',
+      'border-border-subtle',
+    );
+    expect(page.getNotificationIconBadgeClasses('unknown-status-1')).toContain(
+      'bg-background',
+    );
+    expect(
+      page.getNotificationIconBadgeClasses('unknown-status-1'),
+    ).not.toContain('bg-status-rejected-bg');
+    expect(
+      page.getNotificationTitleClasses(
+        'unknown-status-1',
+        esCR.history.notifications.unknownStatusLabel,
+      ),
+    ).toContain(neutralStatusStyle.textClassName);
+    expect(
+      page.getNotificationTitleClasses(
+        'unknown-status-1',
+        esCR.history.notifications.unknownStatusLabel,
+      ),
+    ).toContain('text-text-secondary');
+    expect(
+      page.getByText(esCR.history.notifications.unknownStatusLabel),
+    ).toBeTruthy();
+    expect(
+      page.getByText(esCR.history.notifications.unknownStatusMessage),
+    ).toBeTruthy();
+    expect(
+      page.queryByText(esCR.history.notifications.rejectedTitle),
+    ).toBeNull();
+    expect(page.getDecorativeIconAccessibilityProps('unknown-status-1')).toEqual(
+      [
+        {
+          accessible: false,
+          color: NOTIFICATIONS_PANEL_COLORS.NEUTRAL_ICON,
+          iconName: 'Info',
+          importantForAccessibility: 'no',
+        },
+      ],
     );
     expect(warnSpy).toHaveBeenCalledTimes(1);
     expect(warnSpy).toHaveBeenCalledWith(
@@ -479,8 +605,10 @@ describe('NotificationsPanelView Component Tests', () => {
       createProps({
         notifications: [
           createNotificationFixture({
+            description: undefined as unknown as string,
             id: 'unknown-status-1',
             status: 'UnexpectedStatus' as DossierNotificationStatus,
+            title: '',
           }),
         ],
         unreadCount: 2,
@@ -488,7 +616,53 @@ describe('NotificationsPanelView Component Tests', () => {
     );
     expect(warnSpy).toHaveBeenCalledTimes(1);
 
-    // Runtime nullish/blank title, description & relativeTime fall back safely without leaking "undefined"
+    // Reserved sentinel or nullish status must also fall back safely to neutral style & warn once
+    page.rerender(
+      createProps({
+        notifications: [
+          createNotificationFixture({
+            description: '   ',
+            id: 'reserved-unknown-status',
+            status:
+              NOTIFICATIONS_PANEL_STATUS_KEYS.UNKNOWN as unknown as DossierNotificationStatus,
+            title: '   ',
+          }),
+        ],
+      }),
+    );
+    expect(
+      page.getNotificationIconBadgeClasses('reserved-unknown-status'),
+    ).toContain('bg-background');
+    expect(
+      page.getNotificationIconBadgeClasses('reserved-unknown-status'),
+    ).not.toContain('bg-status-rejected-bg');
+    expect(warnSpy).toHaveBeenCalledTimes(2);
+
+    // Runtime nullish/malformed array entries must safely filter without crashing while partial objects resolve to neutral
+    page.rerender(
+      createProps({
+        notifications: [
+          null as unknown as DossierNotificationItem,
+          undefined as unknown as DossierNotificationItem,
+          { id: 'malformed-partial-1' } as unknown as DossierNotificationItem,
+        ],
+      }),
+    );
+    expect(
+      page.getByText(esCR.history.notifications.unreadCountSingular),
+    ).toBeTruthy();
+    expect(
+      page.getNotificationIconBadgeClasses('malformed-partial-1'),
+    ).toContain('bg-background');
+    expect(
+      page.getNotificationIconBadgeClasses('malformed-partial-1'),
+    ).not.toContain('bg-status-rejected-bg');
+    expect(
+      page.getByText(esCR.history.notifications.unknownStatusLabel),
+    ).toBeTruthy();
+    expect(warnSpy).toHaveBeenCalledTimes(3);
+
+    // Runtime nullish/blank title, description & relativeTime on Approved item fall back cleanly
     page.rerender(
       createProps({
         notifications: [
@@ -501,7 +675,6 @@ describe('NotificationsPanelView Component Tests', () => {
             title: '',
           }),
         ],
-        unreadCount: 1,
       }),
     );
     expect(page.getByText(esCR.history.cards.dateFallback)).toBeTruthy();

@@ -22,5 +22,6 @@ export type {
 export type {
   NotificationsPanelViewProps,
   NotificationsPanelViewTestIds,
+  NotificationStatusKey,
   NotificationStatusStyle,
 } from './NotificationsPanelView.types';

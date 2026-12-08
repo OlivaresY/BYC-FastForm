@@ -1,4 +1,18 @@
-import type { DossierNotificationItem } from './history.types';
+import type {
+  DossierNotificationItem,
+  DossierNotificationStatus,
+} from './history.types';
+
+export interface NotificationsPanelViewProps {
+  isVisible: boolean;
+  notifications: readonly DossierNotificationItem[];
+  onClose: () => void;
+  onMarkAllRead?: () => void;
+  onPressNotification?: (notification: DossierNotificationItem) => void;
+  testID?: string;
+  testIds?: NotificationsPanelViewTestIds;
+  unreadCount?: number;
+}
 
 export interface NotificationsPanelViewTestIds {
   backdrop?: string;
@@ -12,18 +26,10 @@ export interface NotificationsPanelViewTestIds {
   unreadDotPrefix?: string;
 }
 
-export interface NotificationsPanelViewProps {
-  isVisible: boolean;
-  notifications: readonly DossierNotificationItem[];
-  onClose: () => void;
-  onMarkAllRead?: () => void;
-  onPressNotification?: (notification: DossierNotificationItem) => void;
-  testID?: string;
-  testIds?: NotificationsPanelViewTestIds;
-  unreadCount: number;
-}
+export type NotificationStatusKey = DossierNotificationStatus | 'UNKNOWN';
 
 export interface NotificationStatusStyle {
   iconColor: string;
   iconContainerClassName: string;
+  textClassName: string;
 }

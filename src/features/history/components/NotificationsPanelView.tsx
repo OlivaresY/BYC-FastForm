@@ -1,5 +1,5 @@
-import { BellOff, CheckCircle, XCircle } from 'lucide-react-native';
-import React, { useCallback, useEffect } from 'react';
+import { BellOff, CheckCircle, Info, XCircle } from 'lucide-react-native';
+import React, { useCallback, useEffect, useMemo } from 'react';
 import {
   FlatList,
   Modal,
@@ -11,12 +11,12 @@ import {
 } from 'react-native';
 import { esCR } from '@/shared/i18n';
 import {
-  APPLICATION_STATUS_VALUES,
   buildNotificationItemTestId,
   HISTORY_TEMPLATE_TOKENS,
   NOTIFICATIONS_PANEL_COLORS,
   NOTIFICATIONS_PANEL_DIMENSIONS,
   NOTIFICATIONS_PANEL_INTERNAL_STRINGS,
+  NOTIFICATIONS_PANEL_STATUS_KEYS,
   NOTIFICATIONS_PANEL_STATUS_STYLES,
   NOTIFICATIONS_PANEL_STYLES,
   NOTIFICATIONS_PANEL_TEMPLATE_TOKENS,
@@ -24,8 +24,8 @@ import {
 } from '../constants';
 import type {
   DossierNotificationItem,
-  DossierNotificationStatus,
   NotificationsPanelViewProps,
+  NotificationStatusKey,
 } from '../types';
 
 const panelStyles = StyleSheet.create({
@@ -37,15 +37,24 @@ const panelStyles = StyleSheet.create({
     shadowColor: NOTIFICATIONS_PANEL_COLORS.SHADOW,
     shadowOffset: {
       height: NOTIFICATIONS_PANEL_DIMENSIONS.SHADOW_OFFSET_Y_PX,
-      width: 0,
+      width: NOTIFICATIONS_PANEL_DIMENSIONS.SHADOW_OFFSET_X_PX,
     },
     shadowOpacity: NOTIFICATIONS_PANEL_DIMENSIONS.SHADOW_OPACITY_RATIO,
     shadowRadius: NOTIFICATIONS_PANEL_DIMENSIONS.SHADOW_RADIUS_PX,
   },
+  list: {
+    flexGrow: NOTIFICATIONS_PANEL_DIMENSIONS.LIST_FLEX_GROW,
+  },
 });
 
-const resolveDisplayText = (value: unknown, fallback: string): string =>
-  typeof value === 'string' && value.trim().length > 0 ? value : fallback;
+const resolveDisplayText = (value: unknown, fallback: string): string => {
+  if (typeof value !== 'string') {
+    return fallback;
+  }
+
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : fallback;
+};
 
 const formatUnreadBadgeLabel = (unreadCount: number): string => {
   if (unreadCount === NOTIFICATIONS_PANEL_DIMENSIONS.UNREAD_SINGULAR_COUNT) {
@@ -71,9 +80,51 @@ const formatNotificationA11yLabel = (
     .replace(NOTIFICATIONS_PANEL_TEMPLATE_TOKENS.TIME, relativeTime);
 
 const extractNotificationKey = (
-  item: DossierNotificationItem,
+  item: DossierNotificationItem | null | undefined,
   index: number,
-): string => (typeof item.id === 'string' && item.id.length > 0 ? item.id : String(index));
+): string =>
+  typeof item?.id === 'string' && item.id.trim().length > 0
+    ? item.id
+    : String(index);
+
+const renderStatusIcon = (
+  resolvedStatus: NotificationStatusKey,
+  iconColor: string,
+): React.JSX.Element => {
+  if (resolvedStatus === NOTIFICATIONS_PANEL_STATUS_KEYS.APPROVED) {
+    return (
+      <CheckCircle
+        accessible={false}
+        color={iconColor}
+        importantForAccessibility='no'
+        size={NOTIFICATIONS_PANEL_DIMENSIONS.ITEM_ICON_SIZE_PX}
+        strokeWidth={NOTIFICATIONS_PANEL_DIMENSIONS.STROKE_WIDTH_PX}
+      />
+    );
+  }
+
+  if (resolvedStatus === NOTIFICATIONS_PANEL_STATUS_KEYS.REJECTED) {
+    return (
+      <XCircle
+        accessible={false}
+        color={iconColor}
+        importantForAccessibility='no'
+        size={NOTIFICATIONS_PANEL_DIMENSIONS.ITEM_ICON_SIZE_PX}
+        strokeWidth={NOTIFICATIONS_PANEL_DIMENSIONS.STROKE_WIDTH_PX}
+      />
+    );
+  }
+
+  return (
+    <Info
+      accessible={false}
+      color={iconColor}
+      importantForAccessibility='no'
+      size={NOTIFICATIONS_PANEL_DIMENSIONS.ITEM_ICON_SIZE_PX}
+      strokeWidth={NOTIFICATIONS_PANEL_DIMENSIONS.STROKE_WIDTH_PX}
+    />
+  );
+};
 
 interface NotificationRowProps {
   item: DossierNotificationItem;
@@ -88,41 +139,50 @@ const NotificationRow = ({
   onPressNotification,
   unreadDotTestId,
 }: NotificationRowProps): React.JSX.Element => {
-  const isKnownStatus =
-    typeof item.status === 'string' &&
-    Object.prototype.hasOwnProperty.call(
-      NOTIFICATIONS_PANEL_STATUS_STYLES,
-      item.status,
-    );
+  const isApproved = item?.status === NOTIFICATIONS_PANEL_STATUS_KEYS.APPROVED;
+  const isRejected = item?.status === NOTIFICATIONS_PANEL_STATUS_KEYS.REJECTED;
+  const isKnownStatus = isApproved || isRejected;
 
   useEffect(() => {
     if (__DEV__ && !isKnownStatus) {
       console.warn(NOTIFICATIONS_PANEL_INTERNAL_STRINGS.LOG_UNKNOWN_STATUS, {
-        notificationId: item.id,
-        status: item.status,
+        notificationId: item?.id,
+        status: item?.status,
       });
     }
-  }, [isKnownStatus, item.id, item.status]);
+  }, [isKnownStatus, item?.id, item?.status]);
 
-  const resolvedStatus: DossierNotificationStatus = isKnownStatus
-    ? item.status
-    : APPLICATION_STATUS_VALUES.REJECTED;
+  const resolvedStatus: NotificationStatusKey = isApproved
+    ? NOTIFICATIONS_PANEL_STATUS_KEYS.APPROVED
+    : isRejected
+      ? NOTIFICATIONS_PANEL_STATUS_KEYS.REJECTED
+      : NOTIFICATIONS_PANEL_STATUS_KEYS.UNKNOWN;
   const statusStyle = NOTIFICATIONS_PANEL_STATUS_STYLES[resolvedStatus];
-  const isApproved = resolvedStatus === APPLICATION_STATUS_VALUES.APPROVED;
-  const isRead = Boolean(item.isRead);
+  const isRead = Boolean(item?.isRead);
 
   const fallbackTitle = isApproved
     ? esCR.history.notifications.approvedTitle
-    : esCR.history.notifications.rejectedTitle;
-  const titleText = resolveDisplayText(item.title, fallbackTitle);
-  const descriptionText = resolveDisplayText(item.description, titleText);
+    : isRejected
+      ? esCR.history.notifications.rejectedTitle
+      : esCR.history.notifications.unknownStatusLabel;
+  const titleText = resolveDisplayText(item?.title, fallbackTitle);
+  const fallbackDescription = isKnownStatus
+    ? titleText
+    : esCR.history.notifications.unknownStatusMessage;
+  const descriptionText = resolveDisplayText(
+    item?.description,
+    fallbackDescription,
+  );
   const relativeTimeText = resolveDisplayText(
-    item.relativeTime,
+    item?.relativeTime,
     esCR.history.cards.dateFallback,
   );
   const stateLabel = isRead
     ? esCR.history.notifications.readStateLabel
     : esCR.history.notifications.unreadStateLabel;
+  const rowAccessibilityHint = isRead
+    ? esCR.history.notifications.readRowHint
+    : esCR.history.notifications.unreadRowHint;
 
   const accessibilityLabel = formatNotificationA11yLabel(
     stateLabel,
@@ -137,6 +197,7 @@ const NotificationRow = ({
 
   return (
     <Pressable
+      accessibilityHint={rowAccessibilityHint}
       accessibilityLabel={accessibilityLabel}
       accessibilityRole='button'
       className={`${NOTIFICATIONS_PANEL_STYLES.ITEM_ROW_BASE} ${
@@ -148,31 +209,15 @@ const NotificationRow = ({
       testID={itemTestId}
     >
       <View className={statusStyle.iconContainerClassName}>
-        {isApproved ? (
-          <CheckCircle
-            accessible={false}
-            color={statusStyle.iconColor}
-            importantForAccessibility='no'
-            size={NOTIFICATIONS_PANEL_DIMENSIONS.ITEM_ICON_SIZE_PX}
-            strokeWidth={NOTIFICATIONS_PANEL_DIMENSIONS.STROKE_WIDTH_PX}
-          />
-        ) : (
-          <XCircle
-            accessible={false}
-            color={statusStyle.iconColor}
-            importantForAccessibility='no'
-            size={NOTIFICATIONS_PANEL_DIMENSIONS.ITEM_ICON_SIZE_PX}
-            strokeWidth={NOTIFICATIONS_PANEL_DIMENSIONS.STROKE_WIDTH_PX}
-          />
-        )}
+        {renderStatusIcon(resolvedStatus, statusStyle.iconColor)}
       </View>
 
       <View className={NOTIFICATIONS_PANEL_STYLES.ITEM_CONTENT}>
         <View className={NOTIFICATIONS_PANEL_STYLES.ITEM_TITLE_ROW}>
           <Text
-            className={NOTIFICATIONS_PANEL_STYLES.ITEM_TITLE}
+            className={`${NOTIFICATIONS_PANEL_STYLES.ITEM_TITLE} ${statusStyle.textClassName}`}
             ellipsizeMode='tail'
-            numberOfLines={1}
+            numberOfLines={NOTIFICATIONS_PANEL_DIMENSIONS.SINGLE_LINE}
           >
             {titleText}
           </Text>
@@ -187,7 +232,9 @@ const NotificationRow = ({
         <Text
           className={NOTIFICATIONS_PANEL_STYLES.ITEM_DESCRIPTION}
           ellipsizeMode='tail'
-          numberOfLines={2}
+          numberOfLines={
+            NOTIFICATIONS_PANEL_DIMENSIONS.ITEM_DESCRIPTION_MAX_LINES
+          }
         >
           {descriptionText}
         </Text>
@@ -195,7 +242,7 @@ const NotificationRow = ({
         <Text
           className={NOTIFICATIONS_PANEL_STYLES.ITEM_TIMESTAMP}
           ellipsizeMode='tail'
-          numberOfLines={1}
+          numberOfLines={NOTIFICATIONS_PANEL_DIMENSIONS.SINGLE_LINE}
         >
           {relativeTimeText}
         </Text>
@@ -212,12 +259,28 @@ const NotificationsPanelViewComponent = ({
   onPressNotification,
   testID,
   testIds,
-  unreadCount,
 }: NotificationsPanelViewProps): React.JSX.Element => {
-  const safeUnreadCount = Number.isFinite(unreadCount)
-    ? Math.max(0, Math.floor(unreadCount))
-    : 0;
-  const hasUnread = safeUnreadCount > 0;
+  const safeNotifications = useMemo<DossierNotificationItem[]>(
+    () =>
+      Array.isArray(notifications)
+        ? notifications.filter(
+            (item): item is DossierNotificationItem =>
+              typeof item === 'object' &&
+              item !== null &&
+              !Array.isArray(item),
+          )
+        : [],
+    [notifications],
+  );
+  const derivedUnreadCount = useMemo<number>(
+    () =>
+      safeNotifications.length > NOTIFICATIONS_PANEL_DIMENSIONS.UNREAD_EMPTY_COUNT
+        ? safeNotifications.filter((item) => !item.isRead).length
+        : NOTIFICATIONS_PANEL_DIMENSIONS.UNREAD_EMPTY_COUNT,
+    [safeNotifications],
+  );
+  const hasUnread =
+    derivedUnreadCount >= NOTIFICATIONS_PANEL_DIMENSIONS.UNREAD_SINGULAR_COUNT;
   const isMarkAllReadDisabled = !hasUnread || !onMarkAllRead;
 
   const backdropTestId =
@@ -256,14 +319,23 @@ const NotificationsPanelViewComponent = ({
   }, [onClose]);
 
   const renderNotificationItem = useCallback(
-    ({ item }: ListRenderItemInfo<DossierNotificationItem>): React.JSX.Element => (
-      <NotificationRow
-        item={item}
-        itemTestId={buildNotificationItemTestId(itemPrefix, item.id)}
-        onPressNotification={onPressNotification}
-        unreadDotTestId={buildNotificationItemTestId(unreadDotPrefix, item.id)}
-      />
-    ),
+    ({
+      item,
+      index,
+    }: ListRenderItemInfo<DossierNotificationItem>): React.JSX.Element => {
+      const safeItemId = extractNotificationKey(item, index);
+      return (
+        <NotificationRow
+          item={item}
+          itemTestId={buildNotificationItemTestId(itemPrefix, safeItemId)}
+          onPressNotification={onPressNotification}
+          unreadDotTestId={buildNotificationItemTestId(
+            unreadDotPrefix,
+            safeItemId,
+          )}
+        />
+      );
+    },
     [itemPrefix, onPressNotification, unreadDotPrefix],
   );
 
@@ -285,7 +357,7 @@ const NotificationsPanelViewComponent = ({
         <Text
           className={NOTIFICATIONS_PANEL_STYLES.EMPTY_TITLE}
           ellipsizeMode='tail'
-          numberOfLines={1}
+          numberOfLines={NOTIFICATIONS_PANEL_DIMENSIONS.SINGLE_LINE}
         >
           {esCR.history.notifications.emptyTitle}
         </Text>
@@ -329,7 +401,7 @@ const NotificationsPanelViewComponent = ({
                 accessibilityRole='header'
                 className={NOTIFICATIONS_PANEL_STYLES.HEADER_TITLE}
                 ellipsizeMode='tail'
-                numberOfLines={1}
+                numberOfLines={NOTIFICATIONS_PANEL_DIMENSIONS.SINGLE_LINE}
               >
                 {esCR.history.notifications.title}
               </Text>
@@ -341,9 +413,9 @@ const NotificationsPanelViewComponent = ({
                   <Text
                     className={NOTIFICATIONS_PANEL_STYLES.UNREAD_BADGE_TEXT}
                     ellipsizeMode='tail'
-                    numberOfLines={1}
+                    numberOfLines={NOTIFICATIONS_PANEL_DIMENSIONS.SINGLE_LINE}
                   >
-                    {formatUnreadBadgeLabel(safeUnreadCount)}
+                    {formatUnreadBadgeLabel(derivedUnreadCount)}
                   </Text>
                 </View>
               ) : null}
@@ -365,7 +437,7 @@ const NotificationsPanelViewComponent = ({
               <Text
                 className={NOTIFICATIONS_PANEL_STYLES.MARK_ALL_READ_TEXT}
                 ellipsizeMode='tail'
-                numberOfLines={1}
+                numberOfLines={NOTIFICATIONS_PANEL_DIMENSIONS.SINGLE_LINE}
               >
                 {esCR.history.notifications.markAsRead}
               </Text>
@@ -373,12 +445,13 @@ const NotificationsPanelViewComponent = ({
           </View>
 
           <FlatList
-            className={NOTIFICATIONS_PANEL_STYLES.LIST}
-            data={notifications}
+            className={NOTIFICATIONS_PANEL_STYLES.LIST_SCROLLABLE}
+            data={safeNotifications}
             keyExtractor={extractNotificationKey}
             ListEmptyComponent={renderEmptyState}
             renderItem={renderNotificationItem}
             showsVerticalScrollIndicator={false}
+            style={panelStyles.list}
             testID={listTestId}
           />
 
@@ -393,7 +466,7 @@ const NotificationsPanelViewComponent = ({
               <Text
                 className={NOTIFICATIONS_PANEL_STYLES.CLOSE_BUTTON_TEXT}
                 ellipsizeMode='tail'
-                numberOfLines={1}
+                numberOfLines={NOTIFICATIONS_PANEL_DIMENSIONS.SINGLE_LINE}
               >
                 {esCR.history.notifications.closePanel}
               </Text>
