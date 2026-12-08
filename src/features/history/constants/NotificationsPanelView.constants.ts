@@ -39,6 +39,11 @@ export const NOTIFICATIONS_PANEL_INTERNAL_STRINGS = {
     '[NotificationsPanelView] Unrecognized notification status; falling back to neutral style:',
 } as const;
 
+export const NOTIFICATIONS_PANEL_LOGS = {
+  UNREAD_COUNT_MISMATCH:
+    '[NotificationsPanelView] Explicit unreadCount prop differs from derived unread count; using derived count:',
+} as const;
+
 export const NOTIFICATIONS_PANEL_STATUS_KEYS = {
   APPROVED: APPLICATION_STATUS_VALUES.APPROVED,
   REJECTED: APPLICATION_STATUS_VALUES.REJECTED,

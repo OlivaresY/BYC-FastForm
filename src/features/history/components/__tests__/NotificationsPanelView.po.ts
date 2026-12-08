@@ -135,6 +135,19 @@ export class NotificationsPanelViewPageObject {
       ),
     );
 
+  public getRenderedUnreadDotCount = (): number => {
+    const normalizedPrefix = buildNotificationItemTestId(
+      this.resolvedTestIds.unreadDotPrefix,
+      HISTORY_INTERNAL_STRINGS.EMPTY,
+    );
+
+    return this.panel.findAll(
+      (node) =>
+        typeof node.props?.testID === 'string' &&
+        node.props.testID.startsWith(normalizedPrefix),
+    ).length;
+  };
+
   public hasElementWithTestId = (testId: string): boolean =>
     this.screen.queryByTestId(testId) !== null;
 

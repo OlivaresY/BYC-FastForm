@@ -16,6 +16,7 @@ import {
   NOTIFICATIONS_PANEL_COLORS,
   NOTIFICATIONS_PANEL_DIMENSIONS,
   NOTIFICATIONS_PANEL_INTERNAL_STRINGS,
+  NOTIFICATIONS_PANEL_LOGS,
   NOTIFICATIONS_PANEL_STATUS_KEYS,
   NOTIFICATIONS_PANEL_STATUS_STYLES,
   NOTIFICATIONS_PANEL_STYLES,
@@ -79,13 +80,19 @@ const formatNotificationA11yLabel = (
     .replace(NOTIFICATIONS_PANEL_TEMPLATE_TOKENS.DESCRIPTION, description)
     .replace(NOTIFICATIONS_PANEL_TEMPLATE_TOKENS.TIME, relativeTime);
 
+const hasValidNotificationId = (
+  item: DossierNotificationItem | null | undefined,
+): item is DossierNotificationItem & { id: string } =>
+  typeof item?.id === 'string' && item.id.trim().length > 0;
+
+const isCountableUnreadNotification = (
+  item: DossierNotificationItem | null | undefined,
+): boolean => hasValidNotificationId(item) && item.isRead === false;
+
 const extractNotificationKey = (
   item: DossierNotificationItem | null | undefined,
   index: number,
-): string =>
-  typeof item?.id === 'string' && item.id.trim().length > 0
-    ? item.id
-    : String(index);
+): string => (hasValidNotificationId(item) ? item.id : String(index));
 
 const renderStatusIcon = (
   resolvedStatus: NotificationStatusKey,
@@ -158,7 +165,8 @@ const NotificationRow = ({
       ? NOTIFICATIONS_PANEL_STATUS_KEYS.REJECTED
       : NOTIFICATIONS_PANEL_STATUS_KEYS.UNKNOWN;
   const statusStyle = NOTIFICATIONS_PANEL_STATUS_STYLES[resolvedStatus];
-  const isRead = Boolean(item?.isRead);
+  const isUnread = isCountableUnreadNotification(item);
+  const isRead = !isUnread;
 
   const fallbackTitle = isApproved
     ? esCR.history.notifications.approvedTitle
@@ -221,7 +229,7 @@ const NotificationRow = ({
           >
             {titleText}
           </Text>
-          {!isRead ? (
+          {isUnread ? (
             <View
               className={NOTIFICATIONS_PANEL_STYLES.UNREAD_DOT}
               testID={unreadDotTestId}
@@ -259,6 +267,7 @@ const NotificationsPanelViewComponent = ({
   onPressNotification,
   testID,
   testIds,
+  unreadCount,
 }: NotificationsPanelViewProps): React.JSX.Element => {
   const safeNotifications = useMemo<DossierNotificationItem[]>(
     () =>
@@ -275,10 +284,21 @@ const NotificationsPanelViewComponent = ({
   const derivedUnreadCount = useMemo<number>(
     () =>
       safeNotifications.length > NOTIFICATIONS_PANEL_DIMENSIONS.UNREAD_EMPTY_COUNT
-        ? safeNotifications.filter((item) => !item.isRead).length
+        ? safeNotifications.filter(isCountableUnreadNotification).length
         : NOTIFICATIONS_PANEL_DIMENSIONS.UNREAD_EMPTY_COUNT,
     [safeNotifications],
   );
+  const hasUnreadCountMismatch =
+    unreadCount !== undefined && unreadCount !== derivedUnreadCount;
+
+  useEffect(() => {
+    if (__DEV__ && hasUnreadCountMismatch) {
+      console.warn(NOTIFICATIONS_PANEL_LOGS.UNREAD_COUNT_MISMATCH, {
+        derivedUnreadCount,
+        unreadCount,
+      });
+    }
+  }, [derivedUnreadCount, hasUnreadCountMismatch, unreadCount]);
   const hasUnread =
     derivedUnreadCount >= NOTIFICATIONS_PANEL_DIMENSIONS.UNREAD_SINGULAR_COUNT;
   const isMarkAllReadDisabled = !hasUnread || !onMarkAllRead;

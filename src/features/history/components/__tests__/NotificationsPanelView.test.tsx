@@ -7,6 +7,7 @@ import {
   NOTIFICATIONS_PANEL_COLORS,
   NOTIFICATIONS_PANEL_DIMENSIONS,
   NOTIFICATIONS_PANEL_INTERNAL_STRINGS,
+  NOTIFICATIONS_PANEL_LOGS,
   NOTIFICATIONS_PANEL_STATUS_KEYS,
   NOTIFICATIONS_PANEL_STATUS_STYLES,
   NOTIFICATIONS_PANEL_STYLES,
@@ -188,11 +189,15 @@ describe('NotificationsPanelView Component Tests', () => {
   });
 
   it('derives unread badge and Marcar leídas state strictly from notifications even when unreadCount prop is omitted or desynchronized', () => {
-    // Arrange: 1 unread notification in list (unreadCount omitted)
+    // Arrange: 1 unread notification in list (unreadCount omitted) -> zero mismatch warning
+    const warnSpy = jest
+      .spyOn(console, 'warn')
+      .mockImplementation(() => undefined);
     const singularProps = createProps({ unreadCount: undefined });
     const page = NotificationsPanelViewPageObject.render(singularProps);
 
     // Assert: Singular borderless badge + active button
+    expect(warnSpy).not.toHaveBeenCalled();
     expect(page.unreadBadge).toBeTruthy();
     expect(page.getUnreadBadgeClasses()).toContain('bg-status-rejected-bg');
     expect(page.getUnreadBadgeClasses()).not.toContain('border');
@@ -231,8 +236,9 @@ describe('NotificationsPanelView Component Tests', () => {
         ),
       ),
     ).toBeTruthy();
+    expect(warnSpy).not.toHaveBeenCalled();
 
-    // Act: Desynced prop guard — unreadCount: 5 while all items are read must derive 0
+    // Act: Desynced prop guard — unreadCount: 5 while all items are read derives 0 & warns once in __DEV__
     const allReadDesyncedProps = createProps({
       notifications: [
         createNotificationFixture({ id: 'read-only-1', isRead: true }),
@@ -242,7 +248,7 @@ describe('NotificationsPanelView Component Tests', () => {
     });
     page.rerender(allReadDesyncedProps);
 
-    // Assert: Badge hidden, stale count not rendered, button disabled at 40% opacity
+    // Assert: Badge hidden, stale count not rendered, button disabled at 40% opacity, mismatch logged once
     expect(page.queryUnreadBadge()).toBeNull();
     expect(
       page.queryByText(
@@ -258,8 +264,23 @@ describe('NotificationsPanelView Component Tests', () => {
       NOTIFICATIONS_PANEL_STYLES.MARK_ALL_READ_BUTTON_DISABLED,
     );
     expect(page.getMarkAllReadButtonClasses()).toContain('opacity-40');
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(warnSpy).toHaveBeenCalledWith(
+      NOTIFICATIONS_PANEL_LOGS.UNREAD_COUNT_MISMATCH,
+      {
+        derivedUnreadCount: 0,
+        unreadCount: 5,
+      },
+    );
     page.pressMarkAllRead();
     expect(allReadDesyncedProps.onMarkAllRead).not.toHaveBeenCalled();
+
+    // Unrelated rerender with same mismatched unreadCount must not duplicate __DEV__ warning
+    page.rerender({
+      ...allReadDesyncedProps,
+      onClose: jest.fn(),
+    });
+    expect(warnSpy).toHaveBeenCalledTimes(1);
 
     // Act: Desynced prop guard — unreadCount: -3 / NaN / 0 while 2 items remain unread derives 2
     page.rerender(
@@ -280,6 +301,7 @@ describe('NotificationsPanelView Component Tests', () => {
       ),
     ).toBeTruthy();
     expect(page.isMarkAllReadDisabled()).toBe(false);
+    expect(warnSpy).toHaveBeenCalledTimes(2);
 
     page.rerender(
       createProps({
@@ -293,6 +315,7 @@ describe('NotificationsPanelView Component Tests', () => {
       page.getByText(esCR.history.notifications.unreadCountSingular),
     ).toBeTruthy();
     expect(page.isMarkAllReadDisabled()).toBe(false);
+    expect(warnSpy).toHaveBeenCalledTimes(3);
 
     // Act: Empty notifications list with stray unreadCount > 0 derives 0 unread
     page.rerender(
@@ -303,6 +326,7 @@ describe('NotificationsPanelView Component Tests', () => {
     );
     expect(page.queryUnreadBadge()).toBeNull();
     expect(page.isMarkAllReadDisabled()).toBe(true);
+    expect(warnSpy).toHaveBeenCalledTimes(4);
 
     // Act: Omitted onMarkAllRead even when unread notifications exist
     page.rerender(createProps({ onMarkAllRead: undefined }));
@@ -611,7 +635,8 @@ describe('NotificationsPanelView Component Tests', () => {
             title: '',
           }),
         ],
-        unreadCount: 2,
+        onClose: jest.fn(),
+        unreadCount: 1,
       }),
     );
     expect(warnSpy).toHaveBeenCalledTimes(1);
@@ -638,19 +663,44 @@ describe('NotificationsPanelView Component Tests', () => {
     ).not.toContain('bg-status-rejected-bg');
     expect(warnSpy).toHaveBeenCalledTimes(2);
 
-    // Runtime nullish/malformed array entries must safely filter without crashing while partial objects resolve to neutral
+    // Runtime nullish/malformed/partial objects without strict `isRead === false` & valid string `id` are never counted as unread
     page.rerender(
       createProps({
         notifications: [
           null as unknown as DossierNotificationItem,
           undefined as unknown as DossierNotificationItem,
           { id: 'malformed-partial-1' } as unknown as DossierNotificationItem,
+          {
+            id: 'malformed-str-isread',
+            isRead: 'false',
+            status: APPLICATION_STATUS_VALUES.APPROVED,
+          } as unknown as DossierNotificationItem,
+          {
+            id: '   ',
+            isRead: false,
+            status: APPLICATION_STATUS_VALUES.APPROVED,
+          } as unknown as DossierNotificationItem,
         ],
+        unreadCount: undefined,
       }),
     );
+    expect(page.queryUnreadBadge()).toBeNull();
+    expect(page.isMarkAllReadDisabled()).toBe(true);
+    expect(page.getRenderedUnreadDotCount()).toBe(0);
+    expect(page.queryUnreadDot('malformed-partial-1')).toBeNull();
+    expect(page.queryUnreadDot('malformed-str-isread')).toBeNull();
+    expect(page.getNotificationRowClasses('malformed-partial-1')).toContain(
+      NOTIFICATIONS_PANEL_STYLES.ITEM_ROW_READ,
+    );
+    expect(page.getNotificationRowClasses('malformed-str-isread')).toContain(
+      NOTIFICATIONS_PANEL_STYLES.ITEM_ROW_READ,
+    );
     expect(
-      page.getByText(esCR.history.notifications.unreadCountSingular),
-    ).toBeTruthy();
+      page.getNotificationRowAccessibilityLabel('malformed-partial-1'),
+    ).toContain(esCR.history.notifications.readStateLabel);
+    expect(
+      page.getNotificationRowAccessibilityHint('malformed-partial-1'),
+    ).toBe(esCR.history.notifications.readRowHint);
     expect(
       page.getNotificationIconBadgeClasses('malformed-partial-1'),
     ).toContain('bg-background');
@@ -675,6 +725,7 @@ describe('NotificationsPanelView Component Tests', () => {
             title: '',
           }),
         ],
+        unreadCount: undefined,
       }),
     );
     expect(page.getByText(esCR.history.cards.dateFallback)).toBeTruthy();

@@ -8,6 +8,11 @@ export interface NotificationsPanelViewProps {
   notifications: readonly DossierNotificationItem[];
   onClose: () => void;
   onMarkAllRead?: () => void;
+  /**
+   * Emits the full `DossierNotificationItem` so parent containers
+   * (`HistoryScreenView` in `BYC-44`) can invoke `markAsRead(notification.id)`
+   * and navigate using `notification.dossierId`.
+   */
   onPressNotification?: (notification: DossierNotificationItem) => void;
   testID?: string;
   testIds?: NotificationsPanelViewTestIds;
