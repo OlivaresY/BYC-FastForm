@@ -23,6 +23,7 @@ import type {
 import {
   fetchAdvisorCreditApplications,
   formatDossierDate,
+  formatDossierDateTime,
   formatNotificationRelativeTime,
   HistoryServiceError,
   mapCreditApplicationRowToDossierItem,
@@ -514,6 +515,171 @@ describe('history.service', () => {
       expect(
         formatDossierDate(null as unknown as string, esCR.history),
       ).toBe(esCR.history.cards.dateFallback);
+    });
+
+    it('formats full date and 12-hour AM/PM time strictly in America/Costa_Rica with date-only and invalid fallbacks', () => {
+      // Arrange: Guard against device timezone leakage in both date and time getters
+      jest.spyOn(Date.prototype, 'getDate').mockImplementation(() => {
+        throw new Error('Unexpected local getDate() usage');
+      });
+      jest.spyOn(Date.prototype, 'getMonth').mockImplementation(() => {
+        throw new Error('Unexpected local getMonth() usage');
+      });
+      jest.spyOn(Date.prototype, 'getFullYear').mockImplementation(() => {
+        throw new Error('Unexpected local getFullYear() usage');
+      });
+      jest.spyOn(Date.prototype, 'getHours').mockImplementation(() => {
+        throw new Error('Unexpected local getHours() usage');
+      });
+      jest.spyOn(Date.prototype, 'getMinutes').mockImplementation(() => {
+        throw new Error('Unexpected local getMinutes() usage');
+      });
+
+      // Act & Assert: UTC and explicit offset/fractional timestamps convert cleanly to UTC-6 12-hour AM/PM clock
+      expect(
+        formatDossierDateTime('2026-11-25T05:59:00.000Z', esCR.history),
+      ).toBe(`24 ${esCR.history.dates.monthsShort[10]} 2026, 11:59 ${esCR.history.dates.pmLabel}`);
+      expect(
+        formatDossierDateTime('2026-11-25T06:00:00.000Z', esCR.history),
+      ).toBe(`25 ${esCR.history.dates.monthsShort[10]} 2026, 12:00 ${esCR.history.dates.amLabel}`);
+      expect(
+        formatDossierDateTime('2026-11-25T18:00:00.000Z', esCR.history),
+      ).toBe(`25 ${esCR.history.dates.monthsShort[10]} 2026, 12:00 ${esCR.history.dates.pmLabel}`);
+      expect(
+        formatDossierDateTime('2024-05-13T22:15:00.000Z', esCR.history),
+      ).toBe(`13 ${esCR.history.dates.monthsShort[4]} 2024, 04:15 ${esCR.history.dates.pmLabel}`);
+      expect(
+        formatDossierDateTime('2026-11-25T22:15:00-06:00', esCR.history),
+      ).toBe(`25 ${esCR.history.dates.monthsShort[10]} 2026, 10:15 ${esCR.history.dates.pmLabel}`);
+      expect(
+        formatDossierDateTime('2026-11-25T22:15:00.456789+00:00', esCR.history),
+      ).toBe(`25 ${esCR.history.dates.monthsShort[10]} 2026, 04:15 ${esCR.history.dates.pmLabel}`);
+      expect(
+        formatDossierDateTime('2026-11-25 22:15:00+00', esCR.history),
+      ).toBe(`25 ${esCR.history.dates.monthsShort[10]} 2026, 04:15 ${esCR.history.dates.pmLabel}`);
+      expect(
+        formatDossierDateTime('2026-11-25T22:15:00+00', esCR.history),
+      ).toBe(`25 ${esCR.history.dates.monthsShort[10]} 2026, 04:15 ${esCR.history.dates.pmLabel}`);
+
+      // Date-only strings fall back cleanly to formatDossierDate without fabricating midnight time
+      expect(formatDossierDateTime('2026-11-25', esCR.history)).toBe(
+        `25 ${esCR.history.dates.monthsShort[10]} 2026`,
+      );
+      expect(formatDossierDateTime('2026-02-30', esCR.history)).toBe(
+        esCR.history.cards.dateFallback,
+      );
+
+      // Malformed/empty/nullish values fall back to dateFallback
+      expect(formatDossierDateTime('not-a-date', esCR.history)).toBe(
+        esCR.history.cards.dateFallback,
+      );
+      expect(formatDossierDateTime('   ', esCR.history)).toBe(
+        esCR.history.cards.dateFallback,
+      );
+      expect(
+        formatDossierDateTime(null as unknown as string, esCR.history),
+      ).toBe(esCR.history.cards.dateFallback);
+    });
+
+    it('handles compact/2-digit offsets, deterministic naive UTC timestamps, rollover calendar rejection, and slash date rejection', () => {
+      // Arrange: Guard against device local timezone leakage
+      jest.spyOn(Date.prototype, 'getDate').mockImplementation(() => {
+        throw new Error('Unexpected local getDate() usage');
+      });
+      jest.spyOn(Date.prototype, 'getMonth').mockImplementation(() => {
+        throw new Error('Unexpected local getMonth() usage');
+      });
+      jest.spyOn(Date.prototype, 'getFullYear').mockImplementation(() => {
+        throw new Error('Unexpected local getFullYear() usage');
+      });
+      jest.spyOn(Date.prototype, 'getHours').mockImplementation(() => {
+        throw new Error('Unexpected local getHours() usage');
+      });
+      jest.spyOn(Date.prototype, 'getMinutes').mockImplementation(() => {
+        throw new Error('Unexpected local getMinutes() usage');
+      });
+
+      const febShort = esCR.history.dates.monthsShort[1];
+      const novShort = esCR.history.dates.monthsShort[10];
+
+      // Act & Assert: 1) Compact 4-digit (+0000/-0600) and 2-digit (+00/-06) offsets
+      expect(
+        formatDossierDateTime('2026-11-25T22:15:00+0000', esCR.history),
+      ).toBe(`25 ${novShort} 2026, 04:15 ${esCR.history.dates.pmLabel}`);
+      expect(
+        formatDossierDateTime('2026-11-25T22:15:00-0600', esCR.history),
+      ).toBe(`25 ${novShort} 2026, 10:15 ${esCR.history.dates.pmLabel}`);
+      expect(
+        formatDossierDateTime('2026-11-25 22:15:00+0000', esCR.history),
+      ).toBe(`25 ${novShort} 2026, 04:15 ${esCR.history.dates.pmLabel}`);
+      expect(
+        formatDossierDateTime('2026-11-25T22:15:00-06', esCR.history),
+      ).toBe(`25 ${novShort} 2026, 10:15 ${esCR.history.dates.pmLabel}`);
+      expect(formatDossierDate('2026-11-25T05:30:00+0000', esCR.history)).toBe(
+        `24 ${novShort} 2026`,
+      );
+      expect(formatDossierDate('2026-11-25T22:15:00-0600', esCR.history)).toBe(
+        `25 ${novShort} 2026`,
+      );
+
+      // Act & Assert: 2) Explicit offset preservation vs Zulu conversion
+      expect(
+        formatDossierDateTime('2026-11-25T22:15:00-06:00', esCR.history),
+      ).toBe(`25 ${novShort} 2026, 10:15 ${esCR.history.dates.pmLabel}`);
+      expect(formatDossierDateTime('2026-11-25T22:15:00Z', esCR.history)).toBe(
+        `25 ${novShort} 2026, 04:15 ${esCR.history.dates.pmLabel}`,
+      );
+
+      // Act & Assert: 3) Deterministic UTC treatment of offset-less ISO timestamps
+      expect(formatDossierDateTime('2026-11-25T22:15:00', esCR.history)).toBe(
+        `25 ${novShort} 2026, 04:15 ${esCR.history.dates.pmLabel}`,
+      );
+      expect(formatDossierDateTime('2026-11-25 22:15', esCR.history)).toBe(
+        `25 ${novShort} 2026, 04:15 ${esCR.history.dates.pmLabel}`,
+      );
+      expect(formatDossierDate('2026-11-25T05:30:00', esCR.history)).toBe(
+        `24 ${novShort} 2026`,
+      );
+
+      // Act & Assert: 4) Strict calendar rollover & out-of-range time/offset rejection
+      expect(
+        formatDossierDateTime('2026-02-30T10:00:00Z', esCR.history),
+      ).toBe(esCR.history.cards.dateFallback);
+      expect(formatDossierDate('2026-02-30T10:00:00Z', esCR.history)).toBe(
+        esCR.history.cards.dateFallback,
+      );
+      expect(
+        formatDossierDateTime('2026-02-29T12:00:00Z', esCR.history),
+      ).toBe(esCR.history.cards.dateFallback);
+      expect(
+        formatDossierDateTime('2026-04-31T08:00:00-06:00', esCR.history),
+      ).toBe(esCR.history.cards.dateFallback);
+      expect(formatDossierDate('2026-04-31T08:00:00-06:00', esCR.history)).toBe(
+        esCR.history.cards.dateFallback,
+      );
+      expect(
+        formatDossierDateTime('2026-11-25T25:00:00Z', esCR.history),
+      ).toBe(esCR.history.cards.dateFallback);
+      expect(
+        formatDossierDateTime('2026-11-25T10:00:00+25:00', esCR.history),
+      ).toBe(esCR.history.cards.dateFallback);
+      expect(
+        formatDossierDateTime('2024-02-29T12:00:00Z', esCR.history),
+      ).toBe(`29 ${febShort} 2024, 06:00 ${esCR.history.dates.amLabel}`);
+
+      // Act & Assert: 5) Ambiguous slash-formatted dates rejected cleanly
+      expect(formatDossierDateTime('11/25/2026', esCR.history)).toBe(
+        esCR.history.cards.dateFallback,
+      );
+      expect(formatDossierDate('11/25/2026', esCR.history)).toBe(
+        esCR.history.cards.dateFallback,
+      );
+      expect(formatDossierDateTime('25/11/2026', esCR.history)).toBe(
+        esCR.history.cards.dateFallback,
+      );
+      expect(formatDossierDateTime('11/25/2026 10:00:00', esCR.history)).toBe(
+        esCR.history.cards.dateFallback,
+      );
     });
 
     it('clamps future timestamps (device clock skew) to justNow and falls back safely on invalid/old dates', () => {

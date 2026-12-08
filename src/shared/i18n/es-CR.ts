@@ -376,6 +376,7 @@ export const esCR = {
       printButtonA11y: 'Imprimir expediente de {{applicant}}',
       printInProgress: 'Imprimiendo...',
       printLockedMessage: 'Impresión bloqueada hasta aprobación',
+      printUnavailableMessage: 'Impresión rápida no disponible',
       readyToPrint: 'Listo para imprimir',
       rejectedMessage: 'Trámite denegado internamente',
       retryButton: 'Reintentar',
@@ -385,6 +386,7 @@ export const esCR = {
       viewDossierButtonA11y: 'Ver expediente de {{applicant}}',
     },
     dates: {
+      amLabel: 'AM',
       monthsShort: [
         'ene',
         'feb',
@@ -399,6 +401,7 @@ export const esCR = {
         'nov',
         'dic',
       ],
+      pmLabel: 'PM',
     },
     empty: {
       filteredSubtitle:

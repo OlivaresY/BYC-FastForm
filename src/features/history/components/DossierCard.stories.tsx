@@ -18,9 +18,11 @@ import type {
 import { DossierCard } from './DossierCard';
 
 const STORY_USER_ID = '550e8400-e29b-41d4-a716-446655440000' as const;
-const STORY_APPROVED_CREATED_AT = '2026-11-22T17:30:00.000Z' as const;
-const STORY_PENDING_CREATED_AT = '2026-11-21T17:30:00.000Z' as const;
-const STORY_STATUS_CREATED_AT = '2026-11-19T17:30:00.000Z' as const;
+const STORY_APPROVED_CREATED_AT = '2026-11-20T22:15:00.000Z' as const;
+const STORY_PRINTING_CREATED_AT = '2026-11-22T17:30:00.000Z' as const;
+const STORY_PENDING_CREATED_AT = '2026-11-21T15:45:00.000Z' as const;
+const STORY_REJECTED_CREATED_AT = '2026-11-19T23:20:00.000Z' as const;
+const STORY_DRAFT_CREATED_AT = '2026-11-18T14:05:00.000Z' as const;
 
 const STORY_PHYSICAL_PAYLOAD: Extract<
   MasterCreditApplicationPayload,
@@ -110,7 +112,7 @@ const STORY_LEGAL_PAYLOAD: Extract<
     values: {
       identificationNumber: '3-101-842190',
       identificationType: 'legal_id',
-      legalName: 'Servicios Logísticos Valle Central S.A.',
+      legalName: 'Servicios Logísticos Internacionales del Valle Central S.A.',
       representativeIdentification: '2-0678-0412',
       representativeName: 'Andrés Valverde Solís',
     },
@@ -194,22 +196,29 @@ const createStoryDossier = (
   selectedBanks: [SELECTED_BANK_CODES.BAC],
   status: APPLICATION_STATUS_VALUES.APPROVED,
   templateVersion: 'v1',
-  vehicleSummary: 'BYD Seal 2026',
+  vehicleSummary: 'BYD Seal AWD Performance 2026',
   ...overrides,
 });
 
 const createDossierWithStatus = (
   status: HistoryDossierItem['status'],
+  createdAt: string,
+  overrides?: Partial<HistoryDossierItem>,
 ): HistoryDossierItem =>
   createStoryDossier({
     canQuickPrint: false,
-    createdAt: STORY_STATUS_CREATED_AT,
-    formattedDate: formatDossierDate(STORY_STATUS_CREATED_AT),
+    createdAt,
+    formattedDate: formatDossierDate(createdAt),
     id: `story-dossier-${status.toLowerCase()}`,
     primaryBankLabel: BANK_DISPLAY_LABELS[SELECTED_BANK_CODES.SCOTIABANK],
+    rawPayload: {
+      ...STORY_PHYSICAL_PAYLOAD,
+      status,
+    },
     selectedBanks: [SELECTED_BANK_CODES.SCOTIABANK],
     status,
     vehicleSummary: 'BYD Dolphin Mini 2026',
+    ...overrides,
   });
 
 const handleStoryPress = (): void => undefined;
@@ -230,7 +239,7 @@ const meta = {
   component: DossierCard,
   decorators: [
     (Story: React.ComponentType): React.JSX.Element => (
-      <View className='w-full flex-1 bg-background p-4'>
+      <View className='w-full flex-1 bg-surface p-4'>
         <Story />
       </View>
     ),
@@ -252,16 +261,29 @@ export const ApprovedPhysical: Story = {
 export const ApprovedPrinting: Story = {
   args: {
     dossier: createStoryDossier({
+      createdAt: STORY_PRINTING_CREATED_AT,
+      formattedDate: formatDossierDate(STORY_PRINTING_CREATED_AT),
       id: 'story-dossier-printing',
     }),
     isPrinting: true,
   },
 };
 
+export const ApprovedPrintUnavailable: Story = {
+  args: {
+    dossier: createStoryDossier({
+      id: 'story-dossier-approved-print-unavailable',
+    }),
+    isPrinting: false,
+    onPressQuickPrint: undefined,
+  },
+};
+
 export const PendingLegal: Story = {
   args: {
     dossier: createStoryDossier({
-      applicantName: 'Servicios Logísticos Valle Central S.A.',
+      applicantName:
+        'Servicios Logísticos Internacionales del Valle Central S.A.',
       canQuickPrint: false,
       createdAt: STORY_PENDING_CREATED_AT,
       formattedDate: formatDossierDate(STORY_PENDING_CREATED_AT),
@@ -269,7 +291,7 @@ export const PendingLegal: Story = {
       identificationNumber: '3-101-842190',
       primaryBankLabel: `${BANK_DISPLAY_LABELS[SELECTED_BANK_CODES.BAC]}${HISTORY_INTERNAL_STRINGS.SPACE}${esCR.history.cards.additionalBanksTemplate.replace(
         HISTORY_TEMPLATE_TOKENS.COUNT,
-        '2',
+        String(STORY_LEGAL_PAYLOAD.selectedBanks.length - 1),
       )}`,
       rawPayload: STORY_LEGAL_PAYLOAD,
       regime: CREDIT_APPLICATION_REGIMES.LEGAL,
@@ -282,12 +304,29 @@ export const PendingLegal: Story = {
 
 export const RejectedWithRetry: Story = {
   args: {
-    dossier: createDossierWithStatus(APPLICATION_STATUS_VALUES.REJECTED),
+    dossier: createDossierWithStatus(
+      APPLICATION_STATUS_VALUES.REJECTED,
+      STORY_REJECTED_CREATED_AT,
+      {
+        applicantName: 'Carlos Eduardo Jiménez Solano',
+        identificationNumber: '1-1324-0987',
+        primaryBankLabel: BANK_DISPLAY_LABELS[SELECTED_BANK_CODES.PROMERICA],
+        selectedBanks: [SELECTED_BANK_CODES.PROMERICA],
+        vehicleSummary: 'BYD Yuan Pro 2026',
+      },
+    ),
   },
 };
 
 export const DraftDossier: Story = {
   args: {
-    dossier: createDossierWithStatus(APPLICATION_STATUS_VALUES.DRAFT),
+    dossier: createDossierWithStatus(
+      APPLICATION_STATUS_VALUES.DRAFT,
+      STORY_DRAFT_CREATED_AT,
+      {
+        applicantName: 'Mariana Gabriela Rojas Quesada',
+        identificationNumber: '2-0745-0612',
+      },
+    ),
   },
 };

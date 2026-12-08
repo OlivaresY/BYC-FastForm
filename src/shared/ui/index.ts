@@ -56,12 +56,14 @@ export {
   CalendarIcon,
   CarIcon,
   CheckmarkIcon,
+  CheckSolidIcon,
   CheckSquareIcon,
   ChevronDownIcon,
   ChevronLeftIcon,
   CircleIcon,
   ClockIcon,
   CloseIcon,
+  CloseSolidIcon,
   DocumentIcon,
   GlobeIcon,
   HashIcon,
@@ -70,12 +72,16 @@ export {
   MapPinIcon,
   PhoneCallIcon,
   PhoneIcon,
+  RetryIcon,
   SaveIcon,
+  SHARED_ICON_COLORS,
+  SHARED_ICON_DEFAULTS,
+  SHARED_ICON_PATHS,
   ShieldCheckIcon,
   SmartphoneIcon,
   UserIcon,
 } from './Icons';
-export type { IconProps } from './Icons';
+export type { IconProps, SolidIconProps } from './Icons';
 
 export {
   KEYBOARD_AWARE_STEP_LAYOUT_DIMENSIONS,
