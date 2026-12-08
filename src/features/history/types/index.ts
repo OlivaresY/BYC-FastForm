@@ -19,3 +19,10 @@ export type {
   SelectedBankCode,
   UseHistoryViewModelResult,
 } from './history.types';
+
+export type {
+  NotificationsPanelViewProps,
+  NotificationsPanelViewTestIds,
+  NotificationStatusKey,
+  NotificationStatusStyle,
+} from './NotificationsPanelView.types';

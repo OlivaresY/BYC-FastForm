@@ -49,6 +49,8 @@ module.exports = {
         'dossier-rejected-btn-text': '#B91C1C',
         'dossier-rejected-pill-bg': '#F9DFDF',
         'dossier-rejected-state': '#B91C1C',
+        // Notification Surface Tokens
+        'notification-unread-bg': '#FFF8F8',
         // Status Pill Tokens
         'status-approved-bg': '#DCFCE7',
         'status-approved-border': '#86EFAC',
