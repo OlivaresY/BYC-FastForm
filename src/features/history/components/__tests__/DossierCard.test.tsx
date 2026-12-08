@@ -499,6 +499,7 @@ describe('DossierCard Component Tests', () => {
     expect(page.getButtonTextNumberOfLines('quickPrint')).toBe(
       DOSSIER_CARD_DIMENSIONS.SINGLE_LINE,
     );
+    expect(page.queryRetryButton()).toBeNull();
     expect(page.isQuickPrintDisabled()).toBe(true);
     expect(page.getQuickPrintAccessibilityState()).toEqual({
       busy: true,
@@ -523,6 +524,7 @@ describe('DossierCard Component Tests', () => {
 
     // Assert: Quick Print disabled cleanly at 40% opacity with no spinner
     expect(page.queryActivityIndicator()).toBeNull();
+    expect(page.queryRetryButton()).toBeNull();
     expect(page.isQuickPrintDisabled()).toBe(true);
     expect(page.getQuickPrintAccessibilityState()).toEqual({ disabled: true });
     expect(page.getButtonStyleClasses('quickPrint')).toContain(
@@ -592,6 +594,7 @@ describe('DossierCard Component Tests', () => {
       'text-dossier-draft-btn-text',
     );
     expect(page.queryActivityIndicator()).toBeNull();
+    expect(page.queryRetryButton()).toBeNull();
     expect(page.isQuickPrintDisabled()).toBe(true);
     expect(page.getQuickPrintAccessibilityState()).toEqual({ disabled: true });
     page.pressQuickPrint().pressViewDossier();
@@ -626,6 +629,7 @@ describe('DossierCard Component Tests', () => {
     expect(
       page.isTextInsideDetailsStatusRow(esCR.history.cards.printLockedMessage),
     ).toBe(true);
+    expect(page.queryRetryButton()).toBeNull();
     expect(page.isQuickPrintDisabled()).toBe(true);
     page.pressQuickPrint();
     expect(draftProps.onPressQuickPrint).not.toHaveBeenCalled();
@@ -649,6 +653,7 @@ describe('DossierCard Component Tests', () => {
     expect(page.getButtonStyleClasses('quickPrint')).toContain(
       'bg-dossier-draft-btn-bg',
     );
+    expect(page.queryRetryButton()).toBeNull();
     expect(page.isQuickPrintDisabled()).toBe(true);
     page.pressQuickPrint();
     expect(approvedBlockedProps.onPressQuickPrint).not.toHaveBeenCalled();
@@ -992,6 +997,7 @@ describe('DossierCard Component Tests', () => {
     );
     expect(page.getByText(esCR.history.badges.draft)).toBeTruthy();
     expect(page.getLucideStatusBadgeIcon()?.iconName).toBe('FileEdit');
+    expect(page.queryRetryButton()).toBeNull();
     expect(page.isQuickPrintDisabled()).toBe(true);
     expect(warnSpy).toHaveBeenCalledTimes(1);
     expect(warnSpy).toHaveBeenCalledWith(
@@ -1052,5 +1058,102 @@ describe('DossierCard Component Tests', () => {
     );
     expect(page.getByText(esCR.history.badges.draft)).toBeTruthy();
     expect(warnSpy).toHaveBeenCalledTimes(3);
+  });
+
+  it('shows printUnavailableMessage for Approved cards missing onPressQuickPrint, marks buttons accessible={true}, and enforces footer date truncation', () => {
+    // Arrange
+    const approvedStyle =
+      DOSSIER_CARD_STATUS_STYLES[APPLICATION_STATUS_VALUES.APPROVED];
+    const draftStyle =
+      DOSSIER_CARD_STATUS_STYLES[APPLICATION_STATUS_VALUES.DRAFT];
+    const unavailableApprovedProps = createProps({
+      isPrinting: true,
+      onPressQuickPrint: undefined,
+    });
+
+    // Act
+    const page = DossierCardPageObject.render(unavailableApprovedProps);
+
+    // Assert: Helper aligns with unavailable quick print handler (muted AlertCircle, never readyToPrint)
+    expect(page.getDetailsStatusHelperText()).toBe(
+      esCR.history.cards.printUnavailableMessage,
+    );
+    expect(page.queryByText(esCR.history.cards.readyToPrint)).toBeNull();
+    expect(page.queryByText(esCR.history.cards.printLockedMessage)).toBeNull();
+    expect(page.getDetailsStatusHelperTextClasses()).toContain(
+      draftStyle.helperTextClassName,
+    );
+    expect(page.getDetailsStatusHelperTextClasses()).not.toContain(
+      approvedStyle.helperTextClassName,
+    );
+    expect(page.getDetailsStatusIndicatorIcon()).toEqual({
+      accessible: false,
+      color: DOSSIER_CARD_COLORS.MUTED_ICON,
+      iconName: 'AlertCircle',
+      importantForAccessibility: 'no',
+      size: DOSSIER_CARD_DIMENSIONS.STATUS_ICON_SIZE_PX,
+    });
+    expect(page.queryRetryButton()).toBeNull();
+    expect(page.isQuickPrintDisabled()).toBe(true);
+    expect(page.getQuickPrintAccessibilityState()).toEqual({ disabled: true });
+    expect(page.getButtonStyleClasses('quickPrint')).toContain(
+      DOSSIER_CARD_STYLES.QUICK_PRINT_BUTTON_DISABLED,
+    );
+    expect(page.getButtonStyleClasses('quickPrint')).toContain(
+      MIN_TOUCH_TARGET_CLASS,
+    );
+    expect(page.getButtonAccessible('quickPrint')).toBe(true);
+    expect(page.getButtonAccessible('viewDossier')).toBe(true);
+
+    // Assert: Footer date single-line truncation & narrow ~320px container classes
+    expect(page.getFooterRowStyleClasses()).toContain('flex-row');
+    expect(page.getFooterRowStyleClasses()).toContain('justify-between');
+    expect(page.getFooterDateRowStyleClasses()).toContain('min-w-0');
+    expect(page.getFooterDateRowStyleClasses()).toContain('flex-shrink');
+    expect(page.getFooterDateTextClasses()).toContain('min-w-0');
+    expect(page.getFooterDateTextClasses()).toContain('flex-shrink');
+    expect(page.getFooterDateNumberOfLines()).toBe(
+      DOSSIER_CARD_DIMENSIONS.SINGLE_LINE,
+    );
+    expect(page.getFooterDateEllipsizeMode()).toBe('tail');
+    expect(page.getButtonStyleClasses('viewDossier')).toContain('shrink-0');
+    expect(page.getButtonStyleClasses('viewDossier')).toContain(
+      MIN_TOUCH_TARGET_CLASS,
+    );
+
+    // Act & Assert: Explicit accessible={true} on enabled Quick Print button
+    page.rerender(createProps());
+    expect(page.getDetailsStatusHelperText()).toBe(
+      esCR.history.cards.readyToPrint,
+    );
+    expect(page.getButtonAccessible('quickPrint')).toBe(true);
+    expect(page.getButtonAccessible('viewDossier')).toBe(true);
+
+    // Act & Assert: Explicit accessible={true} on locked Quick Print button (Pending)
+    page.rerender(
+      createProps({
+        dossier: createDossierFixture({
+          canQuickPrint: false,
+          status: APPLICATION_STATUS_VALUES.PENDING,
+        }),
+      }),
+    );
+    expect(page.getDetailsStatusHelperText()).toBe(
+      esCR.history.cards.printLockedMessage,
+    );
+    expect(page.getButtonAccessible('quickPrint')).toBe(true);
+    expect(page.getButtonAccessible('viewDossier')).toBe(true);
+
+    // Act & Assert: Explicit accessible={true} on Retry button (Rejected)
+    page.rerender(
+      createProps({
+        dossier: createDossierFixture({
+          canQuickPrint: false,
+          status: APPLICATION_STATUS_VALUES.REJECTED,
+        }),
+      }),
+    );
+    expect(page.getButtonAccessible('retry')).toBe(true);
+    expect(page.getButtonAccessible('viewDossier')).toBe(true);
   });
 });

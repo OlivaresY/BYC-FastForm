@@ -269,6 +269,16 @@ export const ApprovedPrinting: Story = {
   },
 };
 
+export const ApprovedPrintUnavailable: Story = {
+  args: {
+    dossier: createStoryDossier({
+      id: 'story-dossier-approved-print-unavailable',
+    }),
+    isPrinting: false,
+    onPressQuickPrint: undefined,
+  },
+};
+
 export const PendingLegal: Story = {
   args: {
     dossier: createStoryDossier({

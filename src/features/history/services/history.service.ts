@@ -365,6 +365,51 @@ const resolvePrimaryBankLabel = (
   return `${primaryLabel}${HISTORY_INTERNAL_STRINGS.SPACE}${extraCountText}`;
 };
 
+const ISO_TIMESTAMP_CONSTANTS = {
+  DATE_DELIMITER: '-',
+  DEFAULT_MINUTE_PADDING: '00',
+  DEFAULT_SECOND_PART: '00',
+  FRACTIONAL_PREFIX: '.',
+  MAX_CALENDAR_MONTH: 12,
+  MAX_HOUR: 23,
+  MAX_MINUTE_OR_SECOND: 59,
+  MIN_CALENDAR_DAY: 1,
+  MIN_CALENDAR_MONTH: 1,
+  MIN_TIME_VALUE: 0,
+  STRICT_ISO_TIMESTAMP_PATTERN:
+    /^(\d{4})-(\d{2})-(\d{2})[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(?:([Zz])|([+-])(\d{2})(?::?(\d{2}))?)?$/,
+  UTC_EPOCH_ZERO_MS: 0,
+  UTC_TIME_SEPARATOR: 'T',
+  UTC_ZULU_SUFFIX: 'Z',
+} as const;
+
+const isValidCalendarDate = (
+  year: number,
+  month: number,
+  day: number,
+): boolean => {
+  if (
+    !Number.isInteger(year) ||
+    !Number.isInteger(month) ||
+    !Number.isInteger(day) ||
+    month < ISO_TIMESTAMP_CONSTANTS.MIN_CALENDAR_MONTH ||
+    month > ISO_TIMESTAMP_CONSTANTS.MAX_CALENDAR_MONTH ||
+    day < ISO_TIMESTAMP_CONSTANTS.MIN_CALENDAR_DAY
+  ) {
+    return false;
+  }
+
+  const monthIndex = month - HISTORY_DATE_LIMITS.MIN_MONTH_NUMBER;
+  const validatedDate = new Date(ISO_TIMESTAMP_CONSTANTS.UTC_EPOCH_ZERO_MS);
+  validatedDate.setUTCFullYear(year, monthIndex, day);
+
+  return (
+    validatedDate.getUTCFullYear() === year &&
+    validatedDate.getUTCMonth() === monthIndex &&
+    validatedDate.getUTCDate() === day
+  );
+};
+
 const formatDateComponents = (
   year: number,
   monthIndex: number,
@@ -385,17 +430,75 @@ const formatDateComponents = (
 };
 
 const parseTimestampToCostaRicaDate = (trimmedDate: string): Date | null => {
-  const normalizedTimestamp = trimmedDate
-    .replace(
-      HISTORY_DATE_LIMITS.TIMESTAMP_SPACE_PATTERN,
-      HISTORY_INTERNAL_STRINGS.ISO_TIMESTAMP_SPACE_REPLACEMENT,
-    )
-    .replace(
-      HISTORY_DATE_LIMITS.SHORT_TZ_OFFSET_PATTERN,
-      HISTORY_INTERNAL_STRINGS.SHORT_OFFSET_REPLACEMENT,
-    );
+  const match =
+    ISO_TIMESTAMP_CONSTANTS.STRICT_ISO_TIMESTAMP_PATTERN.exec(trimmedDate);
+  if (!match) {
+    return null;
+  }
 
-  const parsedTimestampMs = Date.parse(normalizedTimestamp);
+  const [
+    ,
+    yearStr,
+    monthStr,
+    dayStr,
+    hourStr,
+    minuteStr,
+    secondStr,
+    fractionalDigits,
+    zuluIndicator,
+    offsetSign,
+    offsetHourStr,
+    offsetMinuteStr,
+  ] = match;
+
+  if (!yearStr || !monthStr || !dayStr || !hourStr || !minuteStr) {
+    return null;
+  }
+
+  const year = Number(yearStr);
+  const month = Number(monthStr);
+  const day = Number(dayStr);
+  const hour = Number(hourStr);
+  const minute = Number(minuteStr);
+  const second = secondStr
+    ? Number(secondStr)
+    : ISO_TIMESTAMP_CONSTANTS.MIN_TIME_VALUE;
+
+  if (
+    !isValidCalendarDate(year, month, day) ||
+    hour > ISO_TIMESTAMP_CONSTANTS.MAX_HOUR ||
+    minute > ISO_TIMESTAMP_CONSTANTS.MAX_MINUTE_OR_SECOND ||
+    second > ISO_TIMESTAMP_CONSTANTS.MAX_MINUTE_OR_SECOND
+  ) {
+    return null;
+  }
+
+  let timezoneSuffix: string = ISO_TIMESTAMP_CONSTANTS.UTC_ZULU_SUFFIX;
+  if (!zuluIndicator && offsetSign && offsetHourStr) {
+    const offsetHour = Number(offsetHourStr);
+    const resolvedOffsetMinuteStr =
+      offsetMinuteStr ?? ISO_TIMESTAMP_CONSTANTS.DEFAULT_MINUTE_PADDING;
+    const offsetMinute = Number(resolvedOffsetMinuteStr);
+
+    if (
+      offsetHour > ISO_TIMESTAMP_CONSTANTS.MAX_HOUR ||
+      offsetMinute > ISO_TIMESTAMP_CONSTANTS.MAX_MINUTE_OR_SECOND
+    ) {
+      return null;
+    }
+
+    timezoneSuffix = `${offsetSign}${offsetHourStr}${HISTORY_INTERNAL_STRINGS.TIME_SEPARATOR}${resolvedOffsetMinuteStr}`;
+  }
+
+  const resolvedSecondStr =
+    secondStr ?? ISO_TIMESTAMP_CONSTANTS.DEFAULT_SECOND_PART;
+  const fractionalSuffix = fractionalDigits
+    ? `${ISO_TIMESTAMP_CONSTANTS.FRACTIONAL_PREFIX}${fractionalDigits}`
+    : HISTORY_INTERNAL_STRINGS.EMPTY;
+
+  const normalizedIsoTimestamp = `${yearStr}${ISO_TIMESTAMP_CONSTANTS.DATE_DELIMITER}${monthStr}${ISO_TIMESTAMP_CONSTANTS.DATE_DELIMITER}${dayStr}${ISO_TIMESTAMP_CONSTANTS.UTC_TIME_SEPARATOR}${hourStr}${HISTORY_INTERNAL_STRINGS.TIME_SEPARATOR}${minuteStr}${HISTORY_INTERNAL_STRINGS.TIME_SEPARATOR}${resolvedSecondStr}${fractionalSuffix}${timezoneSuffix}`;
+
+  const parsedTimestampMs = Date.parse(normalizedIsoTimestamp);
   if (Number.isNaN(parsedTimestampMs)) {
     return null;
   }
@@ -424,20 +527,19 @@ export const formatDossierDate = (
     HISTORY_DATE_LIMITS.DATE_ONLY_PATTERN.exec(trimmedDate);
   if (dateOnlyMatch) {
     const year = Number(dateOnlyMatch[1]);
-    const monthIndex =
-      Number(dateOnlyMatch[2]) - HISTORY_DATE_LIMITS.MIN_MONTH_NUMBER;
+    const month = Number(dateOnlyMatch[2]);
     const day = Number(dateOnlyMatch[3]);
-    const validatedDate = new Date(Date.UTC(year, monthIndex, day));
 
-    if (
-      validatedDate.getUTCFullYear() !== year ||
-      validatedDate.getUTCMonth() !== monthIndex ||
-      validatedDate.getUTCDate() !== day
-    ) {
+    if (!isValidCalendarDate(year, month, day)) {
       return copy.cards.dateFallback;
     }
 
-    return formatDateComponents(year, monthIndex, day, copy);
+    return formatDateComponents(
+      year,
+      month - HISTORY_DATE_LIMITS.MIN_MONTH_NUMBER,
+      day,
+      copy,
+    );
   }
 
   const costaRicaDate = parseTimestampToCostaRicaDate(trimmedDate);
@@ -453,6 +555,14 @@ export const formatDossierDate = (
   );
 };
 
+/**
+ * Formats an ISO-8601 date or timestamp in Costa Rica standard time (`UTC-6`).
+ *
+ * Offset-less ISO timestamps (`YYYY-MM-DDTHH:mm[:ss[.sss]]` or space-separated)
+ * are deterministically normalized as UTC (`Z`) before converting to `UTC-6`
+ * to prevent device-local timezone drift. Date-only strings (`YYYY-MM-DD`)
+ * preserve the calendar day without fabricating a clock time.
+ */
 export const formatDossierDateTime = (
   isoDate: string,
   copy: HistoryCopy = esCR.history,

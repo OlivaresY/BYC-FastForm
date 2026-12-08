@@ -300,7 +300,7 @@ export class DossierCardPageObject {
   public getFormattedDateNode = (expectedDate: string): ReactTestInstance =>
     this.screen.getByText(expectedDate);
 
-  public getStatusHelperMessageNode = (
+  private getStatusHelperMessageNode = (
     expectedMessage: string,
   ): ReactTestInstance => this.screen.getByText(expectedMessage);
 
@@ -350,6 +350,9 @@ export class DossierCardPageObject {
 
   public getRetryAccessibilityLabel = (): string | undefined =>
     this.retryButton.props.accessibilityLabel as string | undefined;
+
+  public getButtonAccessible = (target: DossierCardButtonTarget): unknown =>
+    this.getButtonNode(target)?.props.accessible;
 
   public getViewDossierAccessibilityLabel = (): string | undefined =>
     this.viewDossierButton.props.accessibilityLabel as string | undefined;
@@ -427,6 +430,17 @@ export class DossierCardPageObject {
         HISTORY_INTERNAL_STRINGS.EMPTY,
     );
 
+  public getDetailsStatusHelperText = (): string =>
+    this.extractTextFromNode(
+      this.findFirstTextNode(this.getDetailsStatusRowNode()),
+    );
+
+  public getDetailsStatusHelperTextClasses = (): string =>
+    String(
+      this.findFirstTextNode(this.getDetailsStatusRowNode())?.props.className ??
+        HISTORY_INTERNAL_STRINGS.EMPTY,
+    );
+
   public getStatusHelperTextClasses = (expectedMessage: string): string =>
     String(
       this.getStatusHelperMessageNode(expectedMessage).props.className ??
@@ -482,6 +496,11 @@ export class DossierCardPageObject {
 
     return HISTORY_INTERNAL_STRINGS.EMPTY;
   };
+
+  public getFooterRowStyleClasses = (): string =>
+    String(
+      this.getFooterRowNode()?.props.className ?? HISTORY_INTERNAL_STRINGS.EMPTY,
+    );
 
   public getFooterDateRowStyleClasses = (): string =>
     String(

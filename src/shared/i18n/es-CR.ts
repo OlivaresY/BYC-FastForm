@@ -376,6 +376,7 @@ export const esCR = {
       printButtonA11y: 'Imprimir expediente de {{applicant}}',
       printInProgress: 'Imprimiendo...',
       printLockedMessage: 'Impresión bloqueada hasta aprobación',
+      printUnavailableMessage: 'Impresión rápida no disponible',
       readyToPrint: 'Listo para imprimir',
       rejectedMessage: 'Trámite denegado internamente',
       retryButton: 'Reintentar',
