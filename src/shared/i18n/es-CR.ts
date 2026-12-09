@@ -430,12 +430,22 @@ export const esCR = {
     filters: {
       all: 'Todos',
       approved: 'Aprobados',
+      filterTabA11y: '{{label}}, {{count}} trámites',
       pending: 'Pendientes',
       rejected: 'Rechazados',
     },
     header: {
+      brandBadgeLabel: 'BUILD YOUR CREDIT',
+      defaultAgency: 'Agencia Pérez Zeledón',
       notificationBellA11y: 'Abrir panel de notificaciones',
+      notificationBellUnreadA11y: 'Notificaciones, {{count}} sin leer',
       screenTitle: 'Historial de Trámites',
+    },
+    list: {
+      loadingLabel: 'Cargando historial de trámites...',
+      loadingMoreLabel: 'Cargando más trámites...',
+      quickPrintErrorDismissA11y: 'Cerrar alerta de impresión',
+      refreshControlLabel: 'Actualizar historial',
     },
     notifications: {
       approvedDescription: '{{applicant}} · {{vehicle}}',

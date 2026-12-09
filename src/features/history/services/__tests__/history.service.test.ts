@@ -26,8 +26,10 @@ import {
   formatDossierDateTime,
   formatNotificationRelativeTime,
   HistoryServiceError,
+  isValidDossierNotificationItem,
   mapCreditApplicationRowToDossierItem,
   mapDossiersToNotifications,
+  sanitizeDossierNotifications,
 } from '../history.service';
 
 const FIXTURE_USER_ID = '550e8400-e29b-41d4-a716-446655440000' as const;
@@ -847,6 +849,106 @@ describe('history.service', () => {
             item.dossierId === 'draft-ignored',
         ),
       ).toBe(false);
+    });
+
+    it('omits partial or malformed notification records missing valid id, dossierId, or boolean isRead', () => {
+      // Arrange
+      const validApprovedDossier = mapCreditApplicationRowToDossierItem(
+        buildRow({
+          created_at: new Date(
+            REFERENCE_NOW_MS - FIVE_MINUTES_IN_MS,
+          ).toISOString(),
+          id: '  valid-approved-id  ',
+          status: APPLICATION_STATUS_VALUES.APPROVED,
+        }),
+        esCR.history,
+      );
+      const blankIdApprovedDossier = mapCreditApplicationRowToDossierItem(
+        buildRow({
+          created_at: new Date(REFERENCE_NOW_MS).toISOString(),
+          id: '   ',
+          status: APPLICATION_STATUS_VALUES.APPROVED,
+        }),
+        esCR.history,
+      );
+      const nullIdRejectedDossier = mapCreditApplicationRowToDossierItem(
+        buildRow({
+          created_at: new Date(REFERENCE_NOW_MS).toISOString(),
+          id: null as unknown as string,
+          status: APPLICATION_STATUS_VALUES.REJECTED,
+        }),
+        esCR.history,
+      );
+
+      // Act 1: mapDossiersToNotifications with malformed/partial dossier records
+      const mappedFromDossiers = mapDossiersToNotifications(
+        [
+          null as unknown as ReturnType<
+            typeof mapCreditApplicationRowToDossierItem
+          >,
+          blankIdApprovedDossier,
+          nullIdRejectedDossier,
+          {
+            status: APPLICATION_STATUS_VALUES.APPROVED,
+          } as unknown as ReturnType<
+            typeof mapCreditApplicationRowToDossierItem
+          >,
+          validApprovedDossier,
+        ],
+        esCR.history,
+        REFERENCE_NOW_MS,
+      );
+
+      // Assert 1: Only valid dossier produces a notification with trimmed IDs & boolean isRead
+      expect(mappedFromDossiers).toHaveLength(1);
+      expect(mappedFromDossiers[0]?.id).toBe('valid-approved-id');
+      expect(mappedFromDossiers[0]?.dossierId).toBe('valid-approved-id');
+      expect(mappedFromDossiers[0]?.isRead).toBe(false);
+
+      // Act 2: sanitizeDossierNotifications directly on partial/corrupted notification items
+      const validUnreadNotification = mappedFromDossiers[0]!;
+      const validReadNotification = {
+        ...validUnreadNotification,
+        dossierId: '  valid-read-dossier  ',
+        id: '  valid-read-id  ',
+        isRead: true,
+      };
+      const sanitized = sanitizeDossierNotifications(
+        [
+          null,
+          undefined,
+          'not-an-object',
+          { dossierId: 'd-1', isRead: false },
+          { dossierId: 'd-2', id: '   ', isRead: false },
+          { dossierId: 'd-3', id: 123, isRead: false },
+          { id: 'n-1', isRead: false },
+          { dossierId: '', id: 'n-2', isRead: false },
+          { dossierId: '   ', id: 'n-3', isRead: false },
+          { dossierId: 'd-4', id: 'n-4' },
+          { dossierId: 'd-5', id: 'n-5', isRead: 'false' },
+          { dossierId: 'd-6', id: 'n-6', isRead: 0 },
+          { dossierId: 'd-7', id: 'n-7', isRead: null },
+          validUnreadNotification,
+          { ...validUnreadNotification, id: '  valid-approved-id  ' },
+          validReadNotification,
+        ],
+        esCR.history,
+      );
+
+      // Assert 2: All partial/malformed items and duplicates excluded
+      expect(isValidDossierNotificationItem(validUnreadNotification)).toBe(
+        true,
+      );
+      expect(
+        isValidDossierNotificationItem({ dossierId: 'd-4', id: 'n-4' }),
+      ).toBe(false);
+      expect(sanitized).toHaveLength(2);
+      expect(sanitized[0]?.id).toBe('valid-approved-id');
+      expect(sanitized[0]?.isRead).toBe(false);
+      expect(sanitized[1]?.id).toBe('valid-read-id');
+      expect(sanitized[1]?.dossierId).toBe('valid-read-dossier');
+      expect(sanitized[1]?.isRead).toBe(true);
+      expect(sanitizeDossierNotifications(null, esCR.history)).toEqual([]);
     });
   });
 

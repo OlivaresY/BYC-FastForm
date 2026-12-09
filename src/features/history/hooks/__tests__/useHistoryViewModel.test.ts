@@ -10,8 +10,10 @@ import {
 import type {
   ApplicationStatus,
   CreditApplicationRow,
+  DossierNotificationItem,
   MasterCreditApplicationPayload,
 } from '../../types';
+import * as historyService from '../../services/history.service';
 import { HistoryViewModelPageObject } from './useHistoryViewModel.po';
 
 const FIXTURE_USER_ID = '550e8400-e29b-41d4-a716-446655440000' as const;
@@ -258,6 +260,12 @@ describe('useHistoryViewModel', () => {
     expect(page.current.isLoading).toBe(true);
     expect(page.current.hasMore).toBe(false);
     expect(page.current.isLoadingMore).toBe(false);
+    expect(page.current.filterCounts).toEqual({
+      [HISTORY_STATUS_FILTERS.ALL]: 0,
+      [HISTORY_STATUS_FILTERS.APPROVED]: 0,
+      [HISTORY_STATUS_FILTERS.PENDING]: 0,
+      [HISTORY_STATUS_FILTERS.REJECTED]: 0,
+    });
 
     await page.waitForState(() => {
       expect(page.current.isLoading).toBe(false);
@@ -272,6 +280,12 @@ describe('useHistoryViewModel', () => {
     expect(page.current.hasMore).toBe(false);
     expect(page.current.totalCount).toBe(4);
     expect(page.current.dossiers).toHaveLength(4);
+    expect(page.current.filterCounts).toEqual({
+      [HISTORY_STATUS_FILTERS.ALL]: 4,
+      [HISTORY_STATUS_FILTERS.APPROVED]: 1,
+      [HISTORY_STATUS_FILTERS.PENDING]: 1,
+      [HISTORY_STATUS_FILTERS.REJECTED]: 1,
+    });
     expect(page.current.notifications).toHaveLength(2);
     expect(page.current.unreadCount).toBe(2);
   });
@@ -960,6 +974,12 @@ describe('useHistoryViewModel', () => {
       APPROVED_ROW.id,
       PENDING_ROW.id,
     ]);
+    expect(page.current.filterCounts).toEqual({
+      [HISTORY_STATUS_FILTERS.ALL]: 2,
+      [HISTORY_STATUS_FILTERS.APPROVED]: 1,
+      [HISTORY_STATUS_FILTERS.PENDING]: 1,
+      [HISTORY_STATUS_FILTERS.REJECTED]: 0,
+    });
 
     // Trigger another refresh and unmount before completion
     const inflightRefresh = page.startRefresh();
@@ -1075,5 +1095,98 @@ describe('useHistoryViewModel', () => {
     await page.settle(async () => {
       await unmountLoadMore;
     });
+  });
+
+  it('excludes partial or malformed notifications from ViewModel state and prevents unreadCount inflation', async () => {
+    // Arrange 1: Rows with blank/null IDs alongside one valid Approved row
+    const blankIdApprovedRow = createPhysicalRow({
+      createdAt: '2026-11-24T18:00:00.000Z',
+      firstLastName: 'SinId',
+      firstName: 'Registro',
+      id: '   ',
+      identificationNumber: '1-2222-3333',
+      marca: 'BYD',
+      modelo: 'Yuan',
+      status: APPLICATION_STATUS_VALUES.APPROVED,
+    });
+    const nullIdRejectedRow = {
+      ...REJECTED_ROW,
+      id: null as unknown as string,
+    };
+    const { client } = createMockSupabaseClient([
+      {
+        data: [blankIdApprovedRow, nullIdRejectedRow, APPROVED_ROW],
+        error: null,
+      },
+    ]);
+
+    const page = HistoryViewModelPageObject.render({ client });
+
+    await page.waitForState(() => {
+      expect(page.current.isLoading).toBe(false);
+    });
+
+    // Assert 1: Only APPROVED_ROW produces a valid notification; unreadCount is not inflated
+    expect(page.current.notifications).toHaveLength(1);
+    expect(page.current.notifications[0]?.id).toBe(APPROVED_ROW.id);
+    expect(page.current.unreadCount).toBe(1);
+
+    // Blank markAsRead calls are ignored safely, while padded ID marks read
+    page.markAsRead('   ');
+    expect(page.current.unreadCount).toBe(1);
+    page.markAsRead(`  ${APPROVED_ROW.id}  `);
+    expect(page.current.unreadCount).toBe(0);
+    page.unmount();
+
+    // Arrange 2: Defensive ViewModel filtering if service returns partial objects missing id/dossierId/boolean isRead
+    jest
+      .spyOn(historyService, 'mapDossiersToNotifications')
+      .mockReturnValue([
+        {
+          applicantName: 'Parcial Sin isRead',
+          description: 'Sin booleano',
+          dossierId: 'dossier-missing-isread',
+          id: 'notif-missing-isread',
+          relativeTime: 'Hace 1 min',
+          status: APPLICATION_STATUS_VALUES.APPROVED,
+          title: esCR.history.notifications.approvedTitle,
+        } as unknown as DossierNotificationItem,
+        {
+          applicantName: 'Parcial Sin dossierId',
+          description: 'Sin dossierId',
+          dossierId: '   ',
+          id: 'notif-blank-dossier',
+          isRead: false,
+          relativeTime: 'Hace 2 min',
+          status: APPLICATION_STATUS_VALUES.REJECTED,
+          title: esCR.history.notifications.rejectedTitle,
+        },
+        {
+          applicantName: 'María Salazar Mora',
+          description: 'María Salazar Mora · BYD Seal 2026',
+          dossierId: APPROVED_ROW.id,
+          id: APPROVED_ROW.id,
+          isRead: false,
+          relativeTime: 'Hace 5 min',
+          status: APPLICATION_STATUS_VALUES.APPROVED,
+          title: esCR.history.notifications.approvedTitle,
+        },
+      ]);
+
+    const defensiveHarness = createMockSupabaseClient([
+      { data: [APPROVED_ROW], error: null },
+    ]);
+    const defensivePage = HistoryViewModelPageObject.render({
+      client: defensiveHarness.client,
+    });
+
+    await defensivePage.waitForState(() => {
+      expect(defensivePage.current.isLoading).toBe(false);
+    });
+
+    // Assert 2: Partial records lacking boolean isRead or valid dossierId are stripped before inflating unreadCount
+    expect(defensivePage.current.notifications).toHaveLength(1);
+    expect(defensivePage.current.notifications[0]?.id).toBe(APPROVED_ROW.id);
+    expect(defensivePage.current.unreadCount).toBe(1);
   });
 });

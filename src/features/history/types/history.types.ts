@@ -24,6 +24,8 @@ export type DossierNotificationStatus = Extract<
 export type HistoryErrorCode =
   (typeof HISTORY_ERROR_CODES)[keyof typeof HISTORY_ERROR_CODES];
 
+export type HistoryFilterCounts = Record<HistoryStatusFilter, number>;
+
 export type HistoryStatusFilter =
   (typeof HISTORY_STATUS_FILTERS)[keyof typeof HISTORY_STATUS_FILTERS];
 
@@ -77,6 +79,7 @@ export interface UseHistoryViewModelResult {
   closeNotifications: () => void;
   dossiers: HistoryDossierItem[];
   error: string | null;
+  filterCounts: HistoryFilterCounts;
   hasMore: boolean;
   isLoading: boolean;
   isLoadingMore: boolean;

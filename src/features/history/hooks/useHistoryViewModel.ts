@@ -14,12 +14,14 @@ import {
   isHistoryServiceError,
   mapCreditApplicationRowToDossierItem,
   mapDossiersToNotifications,
-} from '../services';
+  sanitizeDossierNotifications,
+} from '../services/history.service';
 import type {
   DossierNotificationItem,
   FetchAdvisorCreditApplicationsPage,
   HistoryDossierItem,
   HistoryErrorCode,
+  HistoryFilterCounts,
   HistoryStatusFilter,
   UseHistoryViewModelResult,
 } from '../types';
@@ -395,23 +397,31 @@ export const useHistoryViewModel = (
   }, []);
 
   const baseNotifications = useMemo<DossierNotificationItem[]>(
-    () => mapDossiersToNotifications(effectiveAllDossiers, esCR.history),
+    () =>
+      sanitizeDossierNotifications(
+        mapDossiersToNotifications(effectiveAllDossiers, esCR.history),
+        esCR.history,
+      ),
     [effectiveAllDossiers],
   );
 
   const notifications = useMemo<DossierNotificationItem[]>(
     () =>
-      baseNotifications.map((notification) => ({
-        ...notification,
-        isRead: readNotificationIds.has(notification.id),
-      })),
+      sanitizeDossierNotifications(
+        baseNotifications.map((notification) => ({
+          ...notification,
+          isRead: readNotificationIds.has(notification.id),
+        })),
+        esCR.history,
+      ),
     [baseNotifications, readNotificationIds],
   );
 
   const unreadCount = useMemo<number>(
     () =>
       notifications.reduce(
-        (count, notification) => (notification.isRead ? count : count + 1),
+        (count, notification) =>
+          notification.isRead === false ? count + 1 : count,
         0,
       ),
     [notifications],
@@ -422,14 +432,22 @@ export const useHistoryViewModel = (
       return;
     }
 
+    const normalizedId =
+      typeof notificationId === 'string'
+        ? notificationId.trim()
+        : HISTORY_INTERNAL_STRINGS.EMPTY;
+    if (normalizedId.length === 0) {
+      return;
+    }
+
     setQuickPrintError(null);
     setReadNotificationIds((previousIds) => {
-      if (previousIds.has(notificationId)) {
+      if (previousIds.has(normalizedId)) {
         return previousIds;
       }
 
       const nextIds = new Set(previousIds);
-      nextIds.add(notificationId);
+      nextIds.add(normalizedId);
       return nextIds;
     });
   }, []);
@@ -454,6 +472,29 @@ export const useHistoryViewModel = (
       return hasChanges ? nextIds : previousIds;
     });
   }, [baseNotifications]);
+
+  const filterCounts = useMemo<HistoryFilterCounts>(() => {
+    let approvedCount = 0;
+    let pendingCount = 0;
+    let rejectedCount = 0;
+
+    effectiveAllDossiers.forEach((dossier) => {
+      if (dossier.status === HISTORY_STATUS_FILTERS.APPROVED) {
+        approvedCount += 1;
+      } else if (dossier.status === HISTORY_STATUS_FILTERS.PENDING) {
+        pendingCount += 1;
+      } else if (dossier.status === HISTORY_STATUS_FILTERS.REJECTED) {
+        rejectedCount += 1;
+      }
+    });
+
+    return {
+      [HISTORY_STATUS_FILTERS.ALL]: effectiveAllDossiers.length,
+      [HISTORY_STATUS_FILTERS.APPROVED]: approvedCount,
+      [HISTORY_STATUS_FILTERS.PENDING]: pendingCount,
+      [HISTORY_STATUS_FILTERS.REJECTED]: rejectedCount,
+    };
+  }, [effectiveAllDossiers]);
 
   const dossiers = useMemo<HistoryDossierItem[]>(() => {
     const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -526,6 +567,7 @@ export const useHistoryViewModel = (
     closeNotifications,
     dossiers,
     error: effectiveError,
+    filterCounts,
     hasMore: effectiveHasMore,
     isLoading: effectiveIsLoading,
     isLoadingMore: effectiveIsLoadingMore,

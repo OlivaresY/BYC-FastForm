@@ -1,8 +1,13 @@
-export { DossierCard, NotificationsPanelView } from './components';
+export {
+  DossierCard,
+  HistoryScreenView,
+  NotificationsPanelView,
+} from './components';
 
 export {
   APPLICATION_STATUS_VALUES,
   BANK_DISPLAY_LABELS,
+  buildHistoryScreenItemTestId,
   buildNotificationItemTestId,
   CREDIT_APPLICATION_REGIMES,
   DOSSIER_CARD_COLORS,
@@ -22,6 +27,13 @@ export {
   HISTORY_INTERNAL_STRINGS,
   HISTORY_PAGINATION_MODES,
   HISTORY_QUERY_LIMITS,
+  HISTORY_SCREEN_COLORS,
+  HISTORY_SCREEN_DIMENSIONS,
+  HISTORY_SCREEN_FILTER_ORDER,
+  HISTORY_SCREEN_INTERNAL_STRINGS,
+  HISTORY_SCREEN_STYLES,
+  HISTORY_SCREEN_TEMPLATE_TOKENS,
+  HISTORY_SCREEN_TEST_IDS,
   HISTORY_SELECT_COLUMNS,
   HISTORY_STATUS_FILTERS,
   HISTORY_TEMPLATE_TOKENS,
@@ -69,6 +81,10 @@ export type {
   FetchAdvisorCreditApplicationsPage,
   HistoryDossierItem,
   HistoryErrorCode,
+  HistoryFilterCounts,
+  HistoryFilterOption,
+  HistoryScreenViewProps,
+  HistoryScreenViewTestIds,
   HistoryStatusFilter,
   MasterCreditApplicationPayload,
   NotificationsPanelViewProps,
