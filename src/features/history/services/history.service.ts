@@ -688,7 +688,10 @@ export const mapCreditApplicationRowToDossierItem = (
     canQuickPrint: row.status === APPLICATION_STATUS_VALUES.APPROVED,
     createdAt,
     formattedDate: formatDossierDate(createdAt, copy),
-    id: typeof row.id === 'string' ? row.id : HISTORY_INTERNAL_STRINGS.EMPTY,
+    id:
+      typeof row.id === 'string'
+        ? row.id.trim()
+        : HISTORY_INTERNAL_STRINGS.EMPTY,
     identificationNumber,
     primaryBankLabel: resolvePrimaryBankLabel(selectedBanks, copy),
     rawPayload: row.payload,
@@ -703,39 +706,126 @@ export const mapCreditApplicationRowToDossierItem = (
   };
 };
 
+export const isValidDossierNotificationItem = (
+  candidate: unknown,
+): candidate is DossierNotificationItem =>
+  isPlainObject(candidate) &&
+  typeof candidate.id === 'string' &&
+  candidate.id.trim().length > 0 &&
+  typeof candidate.dossierId === 'string' &&
+  candidate.dossierId.trim().length > 0 &&
+  typeof candidate.isRead === 'boolean';
+
+export const sanitizeDossierNotifications = (
+  notifications: readonly unknown[] | null | undefined,
+  copy: HistoryCopy = esCR.history,
+): DossierNotificationItem[] => {
+  if (!Array.isArray(notifications)) {
+    return [];
+  }
+
+  const seenIds = new Set<string>();
+  const sanitized: DossierNotificationItem[] = [];
+
+  notifications.forEach((candidate) => {
+    if (!isValidDossierNotificationItem(candidate)) {
+      return;
+    }
+
+    const normalizedId = candidate.id.trim();
+    const normalizedDossierId = candidate.dossierId.trim();
+    if (seenIds.has(normalizedId)) {
+      return;
+    }
+    seenIds.add(normalizedId);
+
+    const isApproved = candidate.status === APPLICATION_STATUS_VALUES.APPROVED;
+    const isRejected = candidate.status === APPLICATION_STATUS_VALUES.REJECTED;
+    const fallbackTitle = isApproved
+      ? copy.notifications.approvedTitle
+      : isRejected
+        ? copy.notifications.rejectedTitle
+        : copy.notifications.unknownStatusLabel;
+
+    sanitized.push({
+      applicantName: joinNonEmptySegments(
+        [candidate.applicantName],
+        copy.cards.applicantFallback,
+      ),
+      description: joinNonEmptySegments(
+        [candidate.description],
+        copy.notifications.unknownStatusMessage,
+      ),
+      dossierId: normalizedDossierId,
+      id: normalizedId,
+      isRead: candidate.isRead,
+      relativeTime: joinNonEmptySegments(
+        [candidate.relativeTime],
+        copy.cards.dateFallback,
+      ),
+      status: candidate.status,
+      title: joinNonEmptySegments([candidate.title], fallbackTitle),
+    });
+  });
+
+  return sanitized;
+};
+
 export const mapDossiersToNotifications = (
   dossiers: readonly HistoryDossierItem[],
   copy: HistoryCopy = esCR.history,
   referenceMs: number = Date.now(),
-): DossierNotificationItem[] =>
-  dossiers
+): DossierNotificationItem[] => {
+  if (!Array.isArray(dossiers)) {
+    return [];
+  }
+
+  const mappedNotifications = dossiers
     .filter(
-      (dossier) =>
-        dossier.status === APPLICATION_STATUS_VALUES.APPROVED ||
-        dossier.status === APPLICATION_STATUS_VALUES.REJECTED,
+      (dossier): dossier is HistoryDossierItem =>
+        isPlainObject(dossier) &&
+        typeof dossier.id === 'string' &&
+        dossier.id.trim().length > 0 &&
+        (dossier.status === APPLICATION_STATUS_VALUES.APPROVED ||
+          dossier.status === APPLICATION_STATUS_VALUES.REJECTED),
     )
     .slice()
     .sort((dossierA, dossierB) => {
-      const timeA = Date.parse(dossierA.createdAt);
-      const timeB = Date.parse(dossierB.createdAt);
+      const timeA =
+        typeof dossierA.createdAt === 'string'
+          ? Date.parse(dossierA.createdAt)
+          : Number.NaN;
+      const timeB =
+        typeof dossierB.createdAt === 'string'
+          ? Date.parse(dossierB.createdAt)
+          : Number.NaN;
       const safeTimeA = Number.isNaN(timeA) ? 0 : timeA;
       const safeTimeB = Number.isNaN(timeB) ? 0 : timeB;
       return safeTimeB - safeTimeA;
     })
     .slice(0, HISTORY_QUERY_LIMITS.MAX_NOTIFICATIONS_COUNT)
     .map((dossier) => {
+      const normalizedDossierId = dossier.id.trim();
+      const applicantName = joinNonEmptySegments(
+        [dossier.applicantName],
+        copy.cards.applicantFallback,
+      );
+      const vehicleSummary = joinNonEmptySegments(
+        [dossier.vehicleSummary],
+        copy.cards.vehicleFallback,
+      );
       const isApproved = dossier.status === APPLICATION_STATUS_VALUES.APPROVED;
       const descriptionTemplate = isApproved
         ? copy.notifications.approvedDescription
         : copy.notifications.rejectedDescription;
 
       return {
-        applicantName: dossier.applicantName,
+        applicantName,
         description: descriptionTemplate
-          .replace(HISTORY_TEMPLATE_TOKENS.APPLICANT, dossier.applicantName)
-          .replace(HISTORY_TEMPLATE_TOKENS.VEHICLE, dossier.vehicleSummary),
-        dossierId: dossier.id,
-        id: dossier.id,
+          .replace(HISTORY_TEMPLATE_TOKENS.APPLICANT, applicantName)
+          .replace(HISTORY_TEMPLATE_TOKENS.VEHICLE, vehicleSummary),
+        dossierId: normalizedDossierId,
+        id: normalizedDossierId,
         isRead: false,
         relativeTime: formatNotificationRelativeTime(
           dossier.createdAt,
@@ -750,6 +840,9 @@ export const mapDossiersToNotifications = (
           : copy.notifications.rejectedTitle,
       };
     });
+
+  return sanitizeDossierNotifications(mappedNotifications, copy);
+};
 
 const sanitizePageSize = (
   requestedPageSize?: number,
@@ -866,7 +959,7 @@ export const fetchAdvisorCreditApplications = async (
       if (isAbortError(error)) {
         throw createAbortError();
       }
-      console.error(HISTORY_INTERNAL_STRINGS.LOG_FETCH_FAILED, error);
+      console.warn(HISTORY_INTERNAL_STRINGS.LOG_FETCH_FAILED, error);
       throw classifySupabaseError(error);
     }
 

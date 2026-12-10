@@ -30,6 +30,17 @@ export {
 } from './history.constants';
 
 export {
+  buildHistoryScreenItemTestId,
+  HISTORY_SCREEN_COLORS,
+  HISTORY_SCREEN_DIMENSIONS,
+  HISTORY_SCREEN_FILTER_ORDER,
+  HISTORY_SCREEN_INTERNAL_STRINGS,
+  HISTORY_SCREEN_STYLES,
+  HISTORY_SCREEN_TEMPLATE_TOKENS,
+  HISTORY_SCREEN_TEST_IDS,
+} from './HistoryScreenView.constants';
+
+export {
   buildNotificationItemTestId,
   NOTIFICATIONS_PANEL_COLORS,
   NOTIFICATIONS_PANEL_DIMENSIONS,

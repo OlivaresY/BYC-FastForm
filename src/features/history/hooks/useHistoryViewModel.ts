@@ -14,12 +14,14 @@ import {
   isHistoryServiceError,
   mapCreditApplicationRowToDossierItem,
   mapDossiersToNotifications,
-} from '../services';
+  sanitizeDossierNotifications,
+} from '../services/history.service';
 import type {
   DossierNotificationItem,
   FetchAdvisorCreditApplicationsPage,
   HistoryDossierItem,
   HistoryErrorCode,
+  HistoryFilterCounts,
   HistoryStatusFilter,
   UseHistoryViewModelResult,
 } from '../types';
@@ -39,9 +41,23 @@ const ERROR_MESSAGES_BY_CODE: Readonly<Record<HistoryErrorCode, string>> = {
   [HISTORY_ERROR_CODES.TIMEOUT]: esCR.history.errors.timeoutError,
 };
 
+const HYPHEN_OR_SPACE_PATTERN = /[\s-]+/g;
+
 const isAbortError = (error: unknown): boolean =>
   error instanceof Error &&
   error.name === HISTORY_INTERNAL_STRINGS.ABORT_ERROR_NAME;
+
+const toSafeLowerText = (value: unknown): string =>
+  typeof value === 'string'
+    ? value.toLowerCase()
+    : HISTORY_INTERNAL_STRINGS.EMPTY;
+
+const normalizeIdentifierQuery = (value: unknown): string =>
+  typeof value === 'string'
+    ? value
+        .replace(HYPHEN_OR_SPACE_PATTERN, HISTORY_INTERNAL_STRINGS.EMPTY)
+        .toLowerCase()
+    : HISTORY_INTERNAL_STRINGS.EMPTY;
 
 const mergeUniqueDossiers = (
   existingDossiers: readonly HistoryDossierItem[],
@@ -395,23 +411,31 @@ export const useHistoryViewModel = (
   }, []);
 
   const baseNotifications = useMemo<DossierNotificationItem[]>(
-    () => mapDossiersToNotifications(effectiveAllDossiers, esCR.history),
+    () =>
+      sanitizeDossierNotifications(
+        mapDossiersToNotifications(effectiveAllDossiers, esCR.history),
+        esCR.history,
+      ),
     [effectiveAllDossiers],
   );
 
   const notifications = useMemo<DossierNotificationItem[]>(
     () =>
-      baseNotifications.map((notification) => ({
-        ...notification,
-        isRead: readNotificationIds.has(notification.id),
-      })),
+      sanitizeDossierNotifications(
+        baseNotifications.map((notification) => ({
+          ...notification,
+          isRead: readNotificationIds.has(notification.id),
+        })),
+        esCR.history,
+      ),
     [baseNotifications, readNotificationIds],
   );
 
   const unreadCount = useMemo<number>(
     () =>
       notifications.reduce(
-        (count, notification) => (notification.isRead ? count : count + 1),
+        (count, notification) =>
+          notification.isRead === false ? count + 1 : count,
         0,
       ),
     [notifications],
@@ -422,14 +446,22 @@ export const useHistoryViewModel = (
       return;
     }
 
+    const normalizedId =
+      typeof notificationId === 'string'
+        ? notificationId.trim()
+        : HISTORY_INTERNAL_STRINGS.EMPTY;
+    if (normalizedId.length === 0) {
+      return;
+    }
+
     setQuickPrintError(null);
     setReadNotificationIds((previousIds) => {
-      if (previousIds.has(notificationId)) {
+      if (previousIds.has(normalizedId)) {
         return previousIds;
       }
 
       const nextIds = new Set(previousIds);
-      nextIds.add(notificationId);
+      nextIds.add(normalizedId);
       return nextIds;
     });
   }, []);
@@ -455,8 +487,33 @@ export const useHistoryViewModel = (
     });
   }, [baseNotifications]);
 
+  const filterCounts = useMemo<HistoryFilterCounts>(() => {
+    let approvedCount = 0;
+    let pendingCount = 0;
+    let rejectedCount = 0;
+
+    effectiveAllDossiers.forEach((dossier) => {
+      if (dossier.status === HISTORY_STATUS_FILTERS.APPROVED) {
+        approvedCount += 1;
+      } else if (dossier.status === HISTORY_STATUS_FILTERS.PENDING) {
+        pendingCount += 1;
+      } else if (dossier.status === HISTORY_STATUS_FILTERS.REJECTED) {
+        rejectedCount += 1;
+      }
+    });
+
+    return {
+      [HISTORY_STATUS_FILTERS.ALL]: effectiveAllDossiers.length,
+      [HISTORY_STATUS_FILTERS.APPROVED]: approvedCount,
+      [HISTORY_STATUS_FILTERS.PENDING]: pendingCount,
+      [HISTORY_STATUS_FILTERS.REJECTED]: rejectedCount,
+    };
+  }, [effectiveAllDossiers]);
+
   const dossiers = useMemo<HistoryDossierItem[]>(() => {
-    const normalizedQuery = searchQuery.trim().toLowerCase();
+    const normalizedQuery = toSafeLowerText(searchQuery).trim();
+    const normalizedIdentifierQuery =
+      normalizeIdentifierQuery(normalizedQuery);
 
     return effectiveAllDossiers.filter((dossier) => {
       const matchesStatus =
@@ -471,10 +528,19 @@ export const useHistoryViewModel = (
         return true;
       }
 
+      const matchesNormalizedIdentifier =
+        normalizedIdentifierQuery.length > 0 &&
+        normalizeIdentifierQuery(dossier.identificationNumber).includes(
+          normalizedIdentifierQuery,
+        );
+
       return (
-        dossier.applicantName.toLowerCase().includes(normalizedQuery) ||
-        dossier.identificationNumber.toLowerCase().includes(normalizedQuery) ||
-        dossier.vehicleSummary.toLowerCase().includes(normalizedQuery)
+        toSafeLowerText(dossier.applicantName).includes(normalizedQuery) ||
+        toSafeLowerText(dossier.identificationNumber).includes(
+          normalizedQuery,
+        ) ||
+        toSafeLowerText(dossier.vehicleSummary).includes(normalizedQuery) ||
+        matchesNormalizedIdentifier
       );
     });
   }, [effectiveAllDossiers, searchQuery, selectedFilter]);
@@ -526,6 +592,7 @@ export const useHistoryViewModel = (
     closeNotifications,
     dossiers,
     error: effectiveError,
+    filterCounts,
     hasMore: effectiveHasMore,
     isLoading: effectiveIsLoading,
     isLoadingMore: effectiveIsLoadingMore,

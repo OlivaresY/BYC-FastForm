@@ -10,8 +10,10 @@ import {
 import type {
   ApplicationStatus,
   CreditApplicationRow,
+  DossierNotificationItem,
   MasterCreditApplicationPayload,
 } from '../../types';
+import * as historyService from '../../services/history.service';
 import { HistoryViewModelPageObject } from './useHistoryViewModel.po';
 
 const FIXTURE_USER_ID = '550e8400-e29b-41d4-a716-446655440000' as const;
@@ -258,6 +260,12 @@ describe('useHistoryViewModel', () => {
     expect(page.current.isLoading).toBe(true);
     expect(page.current.hasMore).toBe(false);
     expect(page.current.isLoadingMore).toBe(false);
+    expect(page.current.filterCounts).toEqual({
+      [HISTORY_STATUS_FILTERS.ALL]: 0,
+      [HISTORY_STATUS_FILTERS.APPROVED]: 0,
+      [HISTORY_STATUS_FILTERS.PENDING]: 0,
+      [HISTORY_STATUS_FILTERS.REJECTED]: 0,
+    });
 
     await page.waitForState(() => {
       expect(page.current.isLoading).toBe(false);
@@ -272,6 +280,12 @@ describe('useHistoryViewModel', () => {
     expect(page.current.hasMore).toBe(false);
     expect(page.current.totalCount).toBe(4);
     expect(page.current.dossiers).toHaveLength(4);
+    expect(page.current.filterCounts).toEqual({
+      [HISTORY_STATUS_FILTERS.ALL]: 4,
+      [HISTORY_STATUS_FILTERS.APPROVED]: 1,
+      [HISTORY_STATUS_FILTERS.PENDING]: 1,
+      [HISTORY_STATUS_FILTERS.REJECTED]: 1,
+    });
     expect(page.current.notifications).toHaveLength(2);
     expect(page.current.unreadCount).toBe(2);
   });
@@ -388,8 +402,8 @@ describe('useHistoryViewModel', () => {
 
   it('sets localized error without exposing raw error.message and recovers via retry()', async () => {
     // Arrange
-    const consoleErrorSpy = jest
-      .spyOn(console, 'error')
+    const consoleWarnSpy = jest
+      .spyOn(console, 'warn')
       .mockImplementation(jest.fn());
     const { client } = createMockSupabaseClient([
       {
@@ -409,7 +423,7 @@ describe('useHistoryViewModel', () => {
     expect(page.current.error).toBe(esCR.history.errors.loadFailed);
     expect(page.current.error).not.toContain('permission denied');
     expect(page.current.dossiers).toHaveLength(0);
-    expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+    expect(consoleWarnSpy).toHaveBeenCalledTimes(1);
 
     // Act: Recover via retry()
     await page.retry();
@@ -422,7 +436,7 @@ describe('useHistoryViewModel', () => {
 
   it('maps AUTH_REQUIRED and NETWORK_ERROR HistoryServiceError codes directly to esCR.history.errors', async () => {
     // Arrange
-    jest.spyOn(console, 'error').mockImplementation(jest.fn());
+    jest.spyOn(console, 'warn').mockImplementation(jest.fn());
     const { client } = createMockSupabaseClient([
       {
         data: null,
@@ -450,7 +464,7 @@ describe('useHistoryViewModel', () => {
 
   it('resets isLoading=true, clears stale error/pagination state, and reloads cleanly when client dependency changes', async () => {
     // Arrange
-    jest.spyOn(console, 'error').mockImplementation(jest.fn());
+    jest.spyOn(console, 'warn').mockImplementation(jest.fn());
     const firstClientHarness = createMockSupabaseClient([
       {
         data: null,
@@ -570,7 +584,7 @@ describe('useHistoryViewModel', () => {
 
   it('syncs loadedForClient on clientB swap error without locking isLoading=true or leaking clientA dossiers, and blocks loadMore() while out of sync', async () => {
     // Arrange: Client A loads 51 rows (hasMore = true, stale data present)
-    jest.spyOn(console, 'error').mockImplementation(jest.fn());
+    jest.spyOn(console, 'warn').mockImplementation(jest.fn());
     const clientAHarness = createMockSupabaseClient([
       {
         data: Array.from(
@@ -690,6 +704,194 @@ describe('useHistoryViewModel', () => {
     page.clearSearch();
     expect(page.current.searchQuery).toBe(HISTORY_INTERNAL_STRINGS.EMPTY);
     expect(page.current.dossiers).toHaveLength(4);
+  });
+
+  it('matches physical and legal cédula numbers with or without hyphens or spaces and rejects hyphen-only queries', async () => {
+    // Arrange
+    const physicalCedulaRow = createPhysicalRow({
+      createdAt: '2026-11-24T17:00:00.000Z',
+      firstLastName: 'Montero',
+      firstName: 'Sofía',
+      id: 'app-cedula-physical',
+      identificationNumber: '1-1489-0321',
+      marca: 'BYD',
+      modelo: 'Seal',
+      status: APPLICATION_STATUS_VALUES.APPROVED,
+    });
+    const legalPayload: Extract<
+      MasterCreditApplicationPayload,
+      { regime: 'legal' }
+    > = {
+      applicant: {
+        regime: 'legal',
+        values: {
+          identificationNumber: '3-101-842190',
+          identificationType: 'legal_id',
+          legalName: 'Inversiones Brunca S.A.',
+          representativeIdentification: '1-1234-5678',
+          representativeName: 'Esteban Solís',
+        },
+        vehicleBeneficiary: 'same_holder',
+      },
+      bankAuthorizations: {
+        autoriza_buros_credito: true,
+        autoriza_sugef_cic: true,
+        banco_bac: true,
+        banco_bncr: false,
+        banco_carro_facil: false,
+        banco_promerica: false,
+        banco_scotiabank: false,
+      },
+      contact: {
+        commercialActivity: {
+          accountingPhone: '+506 2771-1000',
+          constitutionDate: '12-03-2016',
+          economicSector: 'Comercio',
+          economicSectorOther: '',
+          employeesCount: 25,
+          mainActivity: 'Comercio automotriz',
+        },
+        commercialAddress: {
+          canton: 'Pérez Zeledón',
+          district: 'San Isidro',
+          exactAddress: 'Centro',
+          province: 'San José',
+        },
+        commercialReference: {
+          companyReference: 'CoriMotors S.A.',
+          ibanAccount: 'CR05015202001026284066',
+          referencePhone: '+506 2200-0000',
+        },
+        contactInfo: {
+          cellPhone: '+506 8888-0000',
+          email: 'legal@brunca.cr',
+          officePhone: '+506 2771-2000',
+        },
+        financialStatements: {
+          currency: 'USD',
+          grossSales: 500000,
+          netProfit: 120000,
+          otherIncomes: 0,
+        },
+      },
+      regime: 'legal',
+      selectedBanks: [SELECTED_BANK_CODES.BAC],
+      status: APPLICATION_STATUS_VALUES.PENDING,
+      templateVersion: 'v1',
+      userId: FIXTURE_USER_ID,
+      vehicleCredit: {
+        anio: '2026',
+        color: 'Blanco',
+        marca: 'BYD',
+        modelo: 'Song Plus',
+        moneda: 'USD',
+        monto_financiar: 32000,
+        monto_prima: 8000,
+        plazo_meses: 60,
+        valor_vehiculo: 40000,
+      },
+    };
+    const legalCedulaRow: CreditApplicationRow = {
+      created_at: '2026-11-23T17:00:00.000Z',
+      id: 'app-cedula-legal',
+      payload: legalPayload,
+      regime: 'legal',
+      selected_banks: [SELECTED_BANK_CODES.BAC],
+      status: APPLICATION_STATUS_VALUES.PENDING,
+      template_version: 'v1',
+      user_id: FIXTURE_USER_ID,
+    };
+
+    const { client } = createMockSupabaseClient([
+      {
+        data: [physicalCedulaRow, legalCedulaRow, REJECTED_ROW],
+        error: null,
+      },
+    ]);
+    const page = HistoryViewModelPageObject.render({ client });
+
+    await page.waitForState(() => {
+      expect(page.current.isLoading).toBe(false);
+    });
+
+    // Act & Assert: 1) Physical cédula without hyphens
+    page.setSearchQuery('114890321');
+    expect(page.current.dossiers.map((item) => item.id)).toEqual([
+      physicalCedulaRow.id,
+    ]);
+
+    // Act & Assert: 2) Physical cédula with spaces and partial digits across hyphen
+    page.setSearchQuery('1 1489 0321');
+    expect(page.current.dossiers.map((item) => item.id)).toEqual([
+      physicalCedulaRow.id,
+    ]);
+
+    page.setSearchQuery('148903');
+    expect(page.current.dossiers.map((item) => item.id)).toEqual([
+      physicalCedulaRow.id,
+    ]);
+
+    // Act & Assert: 3) Cédula jurídica without hyphens
+    page.setSearchQuery('3101842190');
+    expect(page.current.dossiers.map((item) => item.id)).toEqual([
+      legalCedulaRow.id,
+    ]);
+
+    // Act & Assert: 4) Searching with hyphens still matches accurately
+    page.setSearchQuery('1-1489-0321');
+    expect(page.current.dossiers.map((item) => item.id)).toEqual([
+      physicalCedulaRow.id,
+    ]);
+
+    // Act & Assert: 5) Hyphen-only / hyphen+space queries match zero dossiers
+    page.setSearchQuery('---');
+    expect(page.current.dossiers).toHaveLength(0);
+
+    page.setSearchQuery(' - - ');
+    expect(page.current.dossiers).toHaveLength(0);
+
+    // Act & Assert: 6) Null/undefined/non-string runtime identificationNumber never throws
+    const actualMapper = jest.requireActual<
+      typeof import('../../services/history.service')
+    >('../../services/history.service').mapCreditApplicationRowToDossierItem;
+    jest
+      .spyOn(historyService, 'mapCreditApplicationRowToDossierItem')
+      .mockImplementation((row, copy) => {
+        const mapped = actualMapper(row, copy);
+        if (row.id === REJECTED_ROW.id) {
+          return {
+            ...mapped,
+            applicantName: undefined as unknown as string,
+            identificationNumber: null as unknown as string,
+            vehicleSummary: 123 as unknown as string,
+          };
+        }
+        return mapped;
+      });
+
+    const malformedHarness = createMockSupabaseClient([
+      {
+        data: [physicalCedulaRow, REJECTED_ROW],
+        error: null,
+      },
+    ]);
+    const malformedPage = HistoryViewModelPageObject.render({
+      client: malformedHarness.client,
+    });
+
+    await malformedPage.waitForState(() => {
+      expect(malformedPage.current.isLoading).toBe(false);
+    });
+
+    malformedPage.setSearchQuery('114890321');
+    expect(malformedPage.current.dossiers.map((item) => item.id)).toEqual([
+      physicalCedulaRow.id,
+    ]);
+    malformedPage.setSearchQuery('---');
+    expect(malformedPage.current.dossiers).toHaveLength(0);
+    malformedPage.setSearchQuery(null as unknown as string);
+    expect(malformedPage.current.dossiers).toHaveLength(2);
+    malformedPage.unmount();
   });
 
   it('manages notification panel open/close, markAsRead, markAllAsRead, and preserves read IDs across refresh()', async () => {
@@ -960,6 +1162,12 @@ describe('useHistoryViewModel', () => {
       APPROVED_ROW.id,
       PENDING_ROW.id,
     ]);
+    expect(page.current.filterCounts).toEqual({
+      [HISTORY_STATUS_FILTERS.ALL]: 2,
+      [HISTORY_STATUS_FILTERS.APPROVED]: 1,
+      [HISTORY_STATUS_FILTERS.PENDING]: 1,
+      [HISTORY_STATUS_FILTERS.REJECTED]: 0,
+    });
 
     // Trigger another refresh and unmount before completion
     const inflightRefresh = page.startRefresh();
@@ -994,7 +1202,7 @@ describe('useHistoryViewModel', () => {
     );
 
     const deferred = createDeferredSupabaseClient();
-    jest.spyOn(console, 'error').mockImplementation(jest.fn());
+    jest.spyOn(console, 'warn').mockImplementation(jest.fn());
     const page = HistoryViewModelPageObject.render({ client: deferred.client });
 
     await page.settle(async () => {
@@ -1075,5 +1283,98 @@ describe('useHistoryViewModel', () => {
     await page.settle(async () => {
       await unmountLoadMore;
     });
+  });
+
+  it('excludes partial or malformed notifications from ViewModel state and prevents unreadCount inflation', async () => {
+    // Arrange 1: Rows with blank/null IDs alongside one valid Approved row
+    const blankIdApprovedRow = createPhysicalRow({
+      createdAt: '2026-11-24T18:00:00.000Z',
+      firstLastName: 'SinId',
+      firstName: 'Registro',
+      id: '   ',
+      identificationNumber: '1-2222-3333',
+      marca: 'BYD',
+      modelo: 'Yuan',
+      status: APPLICATION_STATUS_VALUES.APPROVED,
+    });
+    const nullIdRejectedRow = {
+      ...REJECTED_ROW,
+      id: null as unknown as string,
+    };
+    const { client } = createMockSupabaseClient([
+      {
+        data: [blankIdApprovedRow, nullIdRejectedRow, APPROVED_ROW],
+        error: null,
+      },
+    ]);
+
+    const page = HistoryViewModelPageObject.render({ client });
+
+    await page.waitForState(() => {
+      expect(page.current.isLoading).toBe(false);
+    });
+
+    // Assert 1: Only APPROVED_ROW produces a valid notification; unreadCount is not inflated
+    expect(page.current.notifications).toHaveLength(1);
+    expect(page.current.notifications[0]?.id).toBe(APPROVED_ROW.id);
+    expect(page.current.unreadCount).toBe(1);
+
+    // Blank markAsRead calls are ignored safely, while padded ID marks read
+    page.markAsRead('   ');
+    expect(page.current.unreadCount).toBe(1);
+    page.markAsRead(`  ${APPROVED_ROW.id}  `);
+    expect(page.current.unreadCount).toBe(0);
+    page.unmount();
+
+    // Arrange 2: Defensive ViewModel filtering if service returns partial objects missing id/dossierId/boolean isRead
+    jest
+      .spyOn(historyService, 'mapDossiersToNotifications')
+      .mockReturnValue([
+        {
+          applicantName: 'Parcial Sin isRead',
+          description: 'Sin booleano',
+          dossierId: 'dossier-missing-isread',
+          id: 'notif-missing-isread',
+          relativeTime: 'Hace 1 min',
+          status: APPLICATION_STATUS_VALUES.APPROVED,
+          title: esCR.history.notifications.approvedTitle,
+        } as unknown as DossierNotificationItem,
+        {
+          applicantName: 'Parcial Sin dossierId',
+          description: 'Sin dossierId',
+          dossierId: '   ',
+          id: 'notif-blank-dossier',
+          isRead: false,
+          relativeTime: 'Hace 2 min',
+          status: APPLICATION_STATUS_VALUES.REJECTED,
+          title: esCR.history.notifications.rejectedTitle,
+        },
+        {
+          applicantName: 'María Salazar Mora',
+          description: 'María Salazar Mora · BYD Seal 2026',
+          dossierId: APPROVED_ROW.id,
+          id: APPROVED_ROW.id,
+          isRead: false,
+          relativeTime: 'Hace 5 min',
+          status: APPLICATION_STATUS_VALUES.APPROVED,
+          title: esCR.history.notifications.approvedTitle,
+        },
+      ]);
+
+    const defensiveHarness = createMockSupabaseClient([
+      { data: [APPROVED_ROW], error: null },
+    ]);
+    const defensivePage = HistoryViewModelPageObject.render({
+      client: defensiveHarness.client,
+    });
+
+    await defensivePage.waitForState(() => {
+      expect(defensivePage.current.isLoading).toBe(false);
+    });
+
+    // Assert 2: Partial records lacking boolean isRead or valid dossierId are stripped before inflating unreadCount
+    expect(defensivePage.current.notifications).toHaveLength(1);
+    expect(defensivePage.current.notifications[0]?.id).toBe(APPROVED_ROW.id);
+    expect(defensivePage.current.unreadCount).toBe(1);
   });
 });
