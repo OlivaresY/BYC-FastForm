@@ -961,4 +961,176 @@ describe('HistoryScreenView Integration Tests', () => {
       MIN_TOUCH_TARGET_CLASS,
     );
   });
+
+  it('supports hyphen and whitespace-insensitive cédula UI search and renders warm cream filter capsules with edge-bleed scroll tokens', async () => {
+    // Arrange
+    const sofiaCedulaRow = createPhysicalRow({
+      createdAt: '2026-11-24T17:00:00.000Z',
+      firstLastName: 'Montero',
+      firstName: 'Sofía',
+      id: 'app-ui-cedula-physical',
+      identificationNumber: '1-1489-0321',
+      marca: 'BYD',
+      modelo: 'Seal',
+      status: APPLICATION_STATUS_VALUES.APPROVED,
+    });
+    const legalPayload: Extract<
+      MasterCreditApplicationPayload,
+      { regime: 'legal' }
+    > = {
+      applicant: {
+        regime: CREDIT_APPLICATION_REGIMES.LEGAL,
+        values: {
+          identificationNumber: '3-101-842190',
+          identificationType: 'legal_id',
+          legalName: 'Inversiones Brunca S.A.',
+          representativeIdentification: '1-1234-5678',
+          representativeName: 'Esteban Solís',
+        },
+        vehicleBeneficiary: 'same_holder',
+      },
+      bankAuthorizations: {
+        autoriza_buros_credito: true,
+        autoriza_sugef_cic: true,
+        banco_bac: true,
+        banco_bncr: false,
+        banco_carro_facil: false,
+        banco_promerica: false,
+        banco_scotiabank: false,
+      },
+      contact: {
+        commercialActivity: {
+          accountingPhone: '+506 2771-1000',
+          constitutionDate: '12-03-2016',
+          economicSector: 'Comercio',
+          economicSectorOther: '',
+          employeesCount: TEST_FIXTURES.TERM_MONTHS,
+          mainActivity: 'Comercio automotriz',
+        },
+        commercialAddress: {
+          canton: 'Pérez Zeledón',
+          district: 'San Isidro',
+          exactAddress: 'Centro',
+          province: 'San José',
+        },
+        commercialReference: {
+          companyReference: 'CoriMotors S.A.',
+          ibanAccount: 'CR05015202001026284066',
+          referencePhone: '+506 2200-0000',
+        },
+        contactInfo: {
+          cellPhone: '+506 8888-0000',
+          email: 'legal@brunca.cr',
+          officePhone: '+506 2771-2000',
+        },
+        financialStatements: {
+          currency: 'USD',
+          grossSales: TEST_FIXTURES.FINANCED_AMOUNT_USD,
+          netProfit: TEST_FIXTURES.DOWN_PAYMENT_USD,
+          otherIncomes: TEST_FIXTURES.OTHER_INCOMES,
+        },
+      },
+      regime: CREDIT_APPLICATION_REGIMES.LEGAL,
+      selectedBanks: [SELECTED_BANK_CODES.BAC],
+      status: APPLICATION_STATUS_VALUES.PENDING,
+      templateVersion: 'v1',
+      userId: TEST_FIXTURES.USER_ID,
+      vehicleCredit: {
+        anio: '2026',
+        color: 'Blanco',
+        marca: 'BYD',
+        modelo: 'Song Plus',
+        moneda: 'USD',
+        monto_financiar: TEST_FIXTURES.FINANCED_AMOUNT_USD,
+        monto_prima: TEST_FIXTURES.DOWN_PAYMENT_USD,
+        plazo_meses: TEST_FIXTURES.TERM_MONTHS,
+        valor_vehiculo: TEST_FIXTURES.VEHICLE_VALUE_USD,
+      },
+    };
+    const legalCedulaRow: CreditApplicationRow = {
+      created_at: '2026-11-23T17:00:00.000Z',
+      id: 'app-ui-cedula-legal',
+      payload: legalPayload,
+      regime: CREDIT_APPLICATION_REGIMES.LEGAL,
+      selected_banks: [SELECTED_BANK_CODES.BAC],
+      status: APPLICATION_STATUS_VALUES.PENDING,
+      template_version: 'v1',
+      user_id: TEST_FIXTURES.USER_ID,
+    };
+
+    const { client } = createSequentialSupabaseClient([
+      {
+        data: [sofiaCedulaRow, legalCedulaRow, REJECTED_ROW],
+        error: null,
+      },
+    ]);
+    const page = HistoryScreenViewPageObject.render({ client });
+
+    await page.waitFor(() => {
+      expect(page.isLoadingVisible()).toBe(false);
+    });
+
+    // Assert: Filter capsule surface, padding, touch target & horizontal scroll edge-bleed tokens
+    const inactiveFilters = [
+      HISTORY_STATUS_FILTERS.APPROVED,
+      HISTORY_STATUS_FILTERS.PENDING,
+      HISTORY_STATUS_FILTERS.REJECTED,
+    ] as const;
+
+    inactiveFilters.forEach((filter) => {
+      const inactiveClasses = page.getFilterPillClasses(filter);
+      expect(inactiveClasses).toContain('bg-dossier-outer-bg');
+      expect(inactiveClasses).toContain('border-dossier-outer-border');
+      expect(inactiveClasses).toContain('px-3.5');
+      expect(inactiveClasses).toContain(MIN_TOUCH_TARGET_CLASS);
+      expect(inactiveClasses).not.toContain('bg-dossier-inner-bg');
+    });
+
+    expect(page.getFilterPillClasses(HISTORY_STATUS_FILTERS.ALL)).toContain(
+      'bg-text-primary',
+    );
+    expect(page.getFilterScrollViewClasses()).toContain('w-full');
+    expect(page.getFilterScrollContentClasses()).toContain('gap-2');
+    expect(page.getFilterScrollContentClasses()).toContain('pl-4');
+    expect(page.getFilterScrollContentClasses()).toContain('pr-4');
+    expect(page.getFilterScrollContentClasses()).toContain('py-2');
+
+    // Act & Assert: 1) Physical cédula without hyphens matches Sofía's dossier
+    page.typeSearch('114890321');
+    expect(page.isCardVisible(sofiaCedulaRow.id)).toBe(true);
+    expect(page.isCardVisible(legalCedulaRow.id)).toBe(false);
+    expect(page.isCardVisible(REJECTED_ROW.id)).toBe(false);
+    expect(page.getCardRenderedText(sofiaCedulaRow.id)).toContain(
+      'Sofía Montero Mora',
+    );
+
+    // Act & Assert: 2) Physical cédula with spaces matches Sofía's dossier
+    page.typeSearch('1 1489 0321');
+    expect(page.isCardVisible(sofiaCedulaRow.id)).toBe(true);
+    expect(page.isCardVisible(legalCedulaRow.id)).toBe(false);
+    expect(page.isCardVisible(REJECTED_ROW.id)).toBe(false);
+
+    // Act & Assert: 3) Legal cédula without hyphens matches 3-101-842190
+    page.typeSearch('3101842190');
+    expect(page.isCardVisible(legalCedulaRow.id)).toBe(true);
+    expect(page.isCardVisible(sofiaCedulaRow.id)).toBe(false);
+    expect(page.isCardVisible(REJECTED_ROW.id)).toBe(false);
+
+    // Act & Assert: 4) Hyphen-only query renders filtered empty state cleanly
+    page.typeSearch('---');
+    expect(page.isEmptyStateVisible()).toBe(true);
+    expect(page.getEmptyStateText()).toContain(
+      esCR.history.empty.filteredTitle,
+    );
+
+    // Act & Assert: 5) 48x48px Clear button restores all 3 dossiers
+    expect(page.isTargetAccessible({ kind: 'clearSearch' })).toBe(true);
+    expect(page.getTargetClasses({ kind: 'clearSearch' })).toContain(
+      MIN_TOUCH_TARGET_CLASS,
+    );
+    page.pressClearSearch();
+    expect(page.isCardVisible(sofiaCedulaRow.id)).toBe(true);
+    expect(page.isCardVisible(legalCedulaRow.id)).toBe(true);
+    expect(page.isCardVisible(REJECTED_ROW.id)).toBe(true);
+  });
 });

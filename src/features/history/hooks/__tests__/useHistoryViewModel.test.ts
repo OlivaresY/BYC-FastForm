@@ -706,6 +706,194 @@ describe('useHistoryViewModel', () => {
     expect(page.current.dossiers).toHaveLength(4);
   });
 
+  it('matches physical and legal cédula numbers with or without hyphens or spaces and rejects hyphen-only queries', async () => {
+    // Arrange
+    const physicalCedulaRow = createPhysicalRow({
+      createdAt: '2026-11-24T17:00:00.000Z',
+      firstLastName: 'Montero',
+      firstName: 'Sofía',
+      id: 'app-cedula-physical',
+      identificationNumber: '1-1489-0321',
+      marca: 'BYD',
+      modelo: 'Seal',
+      status: APPLICATION_STATUS_VALUES.APPROVED,
+    });
+    const legalPayload: Extract<
+      MasterCreditApplicationPayload,
+      { regime: 'legal' }
+    > = {
+      applicant: {
+        regime: 'legal',
+        values: {
+          identificationNumber: '3-101-842190',
+          identificationType: 'legal_id',
+          legalName: 'Inversiones Brunca S.A.',
+          representativeIdentification: '1-1234-5678',
+          representativeName: 'Esteban Solís',
+        },
+        vehicleBeneficiary: 'same_holder',
+      },
+      bankAuthorizations: {
+        autoriza_buros_credito: true,
+        autoriza_sugef_cic: true,
+        banco_bac: true,
+        banco_bncr: false,
+        banco_carro_facil: false,
+        banco_promerica: false,
+        banco_scotiabank: false,
+      },
+      contact: {
+        commercialActivity: {
+          accountingPhone: '+506 2771-1000',
+          constitutionDate: '12-03-2016',
+          economicSector: 'Comercio',
+          economicSectorOther: '',
+          employeesCount: 25,
+          mainActivity: 'Comercio automotriz',
+        },
+        commercialAddress: {
+          canton: 'Pérez Zeledón',
+          district: 'San Isidro',
+          exactAddress: 'Centro',
+          province: 'San José',
+        },
+        commercialReference: {
+          companyReference: 'CoriMotors S.A.',
+          ibanAccount: 'CR05015202001026284066',
+          referencePhone: '+506 2200-0000',
+        },
+        contactInfo: {
+          cellPhone: '+506 8888-0000',
+          email: 'legal@brunca.cr',
+          officePhone: '+506 2771-2000',
+        },
+        financialStatements: {
+          currency: 'USD',
+          grossSales: 500000,
+          netProfit: 120000,
+          otherIncomes: 0,
+        },
+      },
+      regime: 'legal',
+      selectedBanks: [SELECTED_BANK_CODES.BAC],
+      status: APPLICATION_STATUS_VALUES.PENDING,
+      templateVersion: 'v1',
+      userId: FIXTURE_USER_ID,
+      vehicleCredit: {
+        anio: '2026',
+        color: 'Blanco',
+        marca: 'BYD',
+        modelo: 'Song Plus',
+        moneda: 'USD',
+        monto_financiar: 32000,
+        monto_prima: 8000,
+        plazo_meses: 60,
+        valor_vehiculo: 40000,
+      },
+    };
+    const legalCedulaRow: CreditApplicationRow = {
+      created_at: '2026-11-23T17:00:00.000Z',
+      id: 'app-cedula-legal',
+      payload: legalPayload,
+      regime: 'legal',
+      selected_banks: [SELECTED_BANK_CODES.BAC],
+      status: APPLICATION_STATUS_VALUES.PENDING,
+      template_version: 'v1',
+      user_id: FIXTURE_USER_ID,
+    };
+
+    const { client } = createMockSupabaseClient([
+      {
+        data: [physicalCedulaRow, legalCedulaRow, REJECTED_ROW],
+        error: null,
+      },
+    ]);
+    const page = HistoryViewModelPageObject.render({ client });
+
+    await page.waitForState(() => {
+      expect(page.current.isLoading).toBe(false);
+    });
+
+    // Act & Assert: 1) Physical cédula without hyphens
+    page.setSearchQuery('114890321');
+    expect(page.current.dossiers.map((item) => item.id)).toEqual([
+      physicalCedulaRow.id,
+    ]);
+
+    // Act & Assert: 2) Physical cédula with spaces and partial digits across hyphen
+    page.setSearchQuery('1 1489 0321');
+    expect(page.current.dossiers.map((item) => item.id)).toEqual([
+      physicalCedulaRow.id,
+    ]);
+
+    page.setSearchQuery('148903');
+    expect(page.current.dossiers.map((item) => item.id)).toEqual([
+      physicalCedulaRow.id,
+    ]);
+
+    // Act & Assert: 3) Cédula jurídica without hyphens
+    page.setSearchQuery('3101842190');
+    expect(page.current.dossiers.map((item) => item.id)).toEqual([
+      legalCedulaRow.id,
+    ]);
+
+    // Act & Assert: 4) Searching with hyphens still matches accurately
+    page.setSearchQuery('1-1489-0321');
+    expect(page.current.dossiers.map((item) => item.id)).toEqual([
+      physicalCedulaRow.id,
+    ]);
+
+    // Act & Assert: 5) Hyphen-only / hyphen+space queries match zero dossiers
+    page.setSearchQuery('---');
+    expect(page.current.dossiers).toHaveLength(0);
+
+    page.setSearchQuery(' - - ');
+    expect(page.current.dossiers).toHaveLength(0);
+
+    // Act & Assert: 6) Null/undefined/non-string runtime identificationNumber never throws
+    const actualMapper = jest.requireActual<
+      typeof import('../../services/history.service')
+    >('../../services/history.service').mapCreditApplicationRowToDossierItem;
+    jest
+      .spyOn(historyService, 'mapCreditApplicationRowToDossierItem')
+      .mockImplementation((row, copy) => {
+        const mapped = actualMapper(row, copy);
+        if (row.id === REJECTED_ROW.id) {
+          return {
+            ...mapped,
+            applicantName: undefined as unknown as string,
+            identificationNumber: null as unknown as string,
+            vehicleSummary: 123 as unknown as string,
+          };
+        }
+        return mapped;
+      });
+
+    const malformedHarness = createMockSupabaseClient([
+      {
+        data: [physicalCedulaRow, REJECTED_ROW],
+        error: null,
+      },
+    ]);
+    const malformedPage = HistoryViewModelPageObject.render({
+      client: malformedHarness.client,
+    });
+
+    await malformedPage.waitForState(() => {
+      expect(malformedPage.current.isLoading).toBe(false);
+    });
+
+    malformedPage.setSearchQuery('114890321');
+    expect(malformedPage.current.dossiers.map((item) => item.id)).toEqual([
+      physicalCedulaRow.id,
+    ]);
+    malformedPage.setSearchQuery('---');
+    expect(malformedPage.current.dossiers).toHaveLength(0);
+    malformedPage.setSearchQuery(null as unknown as string);
+    expect(malformedPage.current.dossiers).toHaveLength(2);
+    malformedPage.unmount();
+  });
+
   it('manages notification panel open/close, markAsRead, markAllAsRead, and preserves read IDs across refresh()', async () => {
     // Arrange
     const { client } = createMockSupabaseClient([

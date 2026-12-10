@@ -41,9 +41,23 @@ const ERROR_MESSAGES_BY_CODE: Readonly<Record<HistoryErrorCode, string>> = {
   [HISTORY_ERROR_CODES.TIMEOUT]: esCR.history.errors.timeoutError,
 };
 
+const HYPHEN_OR_SPACE_PATTERN = /[\s-]+/g;
+
 const isAbortError = (error: unknown): boolean =>
   error instanceof Error &&
   error.name === HISTORY_INTERNAL_STRINGS.ABORT_ERROR_NAME;
+
+const toSafeLowerText = (value: unknown): string =>
+  typeof value === 'string'
+    ? value.toLowerCase()
+    : HISTORY_INTERNAL_STRINGS.EMPTY;
+
+const normalizeIdentifierQuery = (value: unknown): string =>
+  typeof value === 'string'
+    ? value
+        .replace(HYPHEN_OR_SPACE_PATTERN, HISTORY_INTERNAL_STRINGS.EMPTY)
+        .toLowerCase()
+    : HISTORY_INTERNAL_STRINGS.EMPTY;
 
 const mergeUniqueDossiers = (
   existingDossiers: readonly HistoryDossierItem[],
@@ -497,7 +511,9 @@ export const useHistoryViewModel = (
   }, [effectiveAllDossiers]);
 
   const dossiers = useMemo<HistoryDossierItem[]>(() => {
-    const normalizedQuery = searchQuery.trim().toLowerCase();
+    const normalizedQuery = toSafeLowerText(searchQuery).trim();
+    const normalizedIdentifierQuery =
+      normalizeIdentifierQuery(normalizedQuery);
 
     return effectiveAllDossiers.filter((dossier) => {
       const matchesStatus =
@@ -512,10 +528,19 @@ export const useHistoryViewModel = (
         return true;
       }
 
+      const matchesNormalizedIdentifier =
+        normalizedIdentifierQuery.length > 0 &&
+        normalizeIdentifierQuery(dossier.identificationNumber).includes(
+          normalizedIdentifierQuery,
+        );
+
       return (
-        dossier.applicantName.toLowerCase().includes(normalizedQuery) ||
-        dossier.identificationNumber.toLowerCase().includes(normalizedQuery) ||
-        dossier.vehicleSummary.toLowerCase().includes(normalizedQuery)
+        toSafeLowerText(dossier.applicantName).includes(normalizedQuery) ||
+        toSafeLowerText(dossier.identificationNumber).includes(
+          normalizedQuery,
+        ) ||
+        toSafeLowerText(dossier.vehicleSummary).includes(normalizedQuery) ||
+        matchesNormalizedIdentifier
       );
     });
   }, [effectiveAllDossiers, searchQuery, selectedFilter]);

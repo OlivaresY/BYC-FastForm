@@ -323,6 +323,18 @@ export class HistoryScreenViewPageObject {
         .className ?? HISTORY_INTERNAL_STRINGS.EMPTY,
     );
 
+  public getFilterScrollViewClasses = (): string =>
+    String(
+      this.screen.getByTestId(this.resolvedTestIds.filterList).props
+        .className ?? HISTORY_INTERNAL_STRINGS.EMPTY,
+    );
+
+  public getFilterScrollContentClasses = (): string =>
+    String(
+      this.screen.getByTestId(this.resolvedTestIds.filterList).props
+        .contentContainerClassName ?? HISTORY_INTERNAL_STRINGS.EMPTY,
+    );
+
   // List, state & banner queries/actions
   public isLoadingVisible = (): boolean =>
     this.screen.queryByTestId(this.resolvedTestIds.loadingIndicator) !== null;

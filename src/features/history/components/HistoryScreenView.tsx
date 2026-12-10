@@ -502,6 +502,7 @@ const HistoryScreenViewComponent = ({
         className={HISTORY_SCREEN_STYLES.FILTER_ROW_WRAPPER}
       >
         <ScrollView
+          className={HISTORY_SCREEN_STYLES.FILTER_SCROLL_VIEW}
           contentContainerClassName={
             HISTORY_SCREEN_STYLES.FILTER_CONTENT_CONTAINER
           }
