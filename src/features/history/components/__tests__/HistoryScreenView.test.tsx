@@ -701,7 +701,7 @@ describe('HistoryScreenView Integration Tests', () => {
 
   it('recovers from initial load error via retry, renders default empty state, and supports pagination loadMore and pull-to-refresh', async () => {
     // Arrange
-    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     const fullFirstPageWithLookahead = Array.from(
       {
         length:
@@ -842,7 +842,7 @@ describe('HistoryScreenView Integration Tests', () => {
         error: { code: 'ERR_NETWORK', message: 'Network request failed' },
       },
     ]);
-    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     const onQuickPrint = jest.fn().mockResolvedValue(undefined);
     const page = HistoryScreenViewPageObject.render({
       client,

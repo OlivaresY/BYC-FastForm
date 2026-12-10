@@ -1048,8 +1048,8 @@ describe('history.service', () => {
 
     it('classifies JWT / HTTP 401 / 403 / session errors as AUTH_REQUIRED without exposing raw details', async () => {
       // Arrange
-      const consoleErrorSpy = jest
-        .spyOn(console, 'error')
+      const consoleWarnSpy = jest
+        .spyOn(console, 'warn')
         .mockImplementation(jest.fn());
       const { client } = createMockSupabaseClient({
         data: null,
@@ -1076,7 +1076,7 @@ describe('history.service', () => {
         esCR.history.errors.authRequired,
       );
       expect((caughtError as Error).message).not.toContain('JWT');
-      expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+      expect(consoleWarnSpy).toHaveBeenCalledTimes(1);
     });
 
     it('classifies fetch / offline / socket rejections as NETWORK_ERROR without leaking host details', async () => {
@@ -1111,8 +1111,8 @@ describe('history.service', () => {
 
     it('classifies generic PostgREST errors as LOAD_FAILED without leaking schema details', async () => {
       // Arrange
-      const consoleErrorSpy = jest
-        .spyOn(console, 'error')
+      const consoleWarnSpy = jest
+        .spyOn(console, 'warn')
         .mockImplementation(jest.fn());
       const { client } = createMockSupabaseClient({
         data: null,
@@ -1134,7 +1134,7 @@ describe('history.service', () => {
         esCR.history.errors.loadFailed,
       );
       expect((caughtError as Error).message).not.toContain('permission denied');
-      expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+      expect(consoleWarnSpy).toHaveBeenCalledTimes(1);
     });
 
     it('fires AbortController.abort() into Supabase .abortSignal() and rejects with TIMEOUT when exceeding REQUEST_TIMEOUT_MS', async () => {

@@ -402,8 +402,8 @@ describe('useHistoryViewModel', () => {
 
   it('sets localized error without exposing raw error.message and recovers via retry()', async () => {
     // Arrange
-    const consoleErrorSpy = jest
-      .spyOn(console, 'error')
+    const consoleWarnSpy = jest
+      .spyOn(console, 'warn')
       .mockImplementation(jest.fn());
     const { client } = createMockSupabaseClient([
       {
@@ -423,7 +423,7 @@ describe('useHistoryViewModel', () => {
     expect(page.current.error).toBe(esCR.history.errors.loadFailed);
     expect(page.current.error).not.toContain('permission denied');
     expect(page.current.dossiers).toHaveLength(0);
-    expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+    expect(consoleWarnSpy).toHaveBeenCalledTimes(1);
 
     // Act: Recover via retry()
     await page.retry();
@@ -436,7 +436,7 @@ describe('useHistoryViewModel', () => {
 
   it('maps AUTH_REQUIRED and NETWORK_ERROR HistoryServiceError codes directly to esCR.history.errors', async () => {
     // Arrange
-    jest.spyOn(console, 'error').mockImplementation(jest.fn());
+    jest.spyOn(console, 'warn').mockImplementation(jest.fn());
     const { client } = createMockSupabaseClient([
       {
         data: null,
@@ -464,7 +464,7 @@ describe('useHistoryViewModel', () => {
 
   it('resets isLoading=true, clears stale error/pagination state, and reloads cleanly when client dependency changes', async () => {
     // Arrange
-    jest.spyOn(console, 'error').mockImplementation(jest.fn());
+    jest.spyOn(console, 'warn').mockImplementation(jest.fn());
     const firstClientHarness = createMockSupabaseClient([
       {
         data: null,
@@ -584,7 +584,7 @@ describe('useHistoryViewModel', () => {
 
   it('syncs loadedForClient on clientB swap error without locking isLoading=true or leaking clientA dossiers, and blocks loadMore() while out of sync', async () => {
     // Arrange: Client A loads 51 rows (hasMore = true, stale data present)
-    jest.spyOn(console, 'error').mockImplementation(jest.fn());
+    jest.spyOn(console, 'warn').mockImplementation(jest.fn());
     const clientAHarness = createMockSupabaseClient([
       {
         data: Array.from(
@@ -1202,7 +1202,7 @@ describe('useHistoryViewModel', () => {
     );
 
     const deferred = createDeferredSupabaseClient();
-    jest.spyOn(console, 'error').mockImplementation(jest.fn());
+    jest.spyOn(console, 'warn').mockImplementation(jest.fn());
     const page = HistoryViewModelPageObject.render({ client: deferred.client });
 
     await page.settle(async () => {

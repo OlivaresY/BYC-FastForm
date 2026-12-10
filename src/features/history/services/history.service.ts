@@ -959,7 +959,7 @@ export const fetchAdvisorCreditApplications = async (
       if (isAbortError(error)) {
         throw createAbortError();
       }
-      console.error(HISTORY_INTERNAL_STRINGS.LOG_FETCH_FAILED, error);
+      console.warn(HISTORY_INTERNAL_STRINGS.LOG_FETCH_FAILED, error);
       throw classifySupabaseError(error);
     }
 
