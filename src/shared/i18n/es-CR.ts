@@ -499,18 +499,23 @@ export const esCR = {
   printManager: {
     accessibility: {
       backButton: 'Volver al historial',
+      bankCardTemplate: '{{bank}}, {{pages}}',
       bankTabTemplate: 'Seleccionar formulario de {{bank}}',
       closeButton: 'Cerrar verificación de formularios',
       pageIndicatorTemplate: 'Página {{current}} de {{total}}',
       printButton: 'Imprimir formularios de {{bank}}',
       retryButton: 'Reintentar carga del expediente',
+      scrollBanksRight: 'Desplazar entidades bancarias hacia la derecha',
     },
     actions: {
       back: 'Atrás',
+      editData: 'Editar Datos',
       nextPage: 'Página siguiente',
       previousPage: 'Página anterior',
+      printCurrentPageOnly: 'Imprimir únicamente esta página actual',
       printForms: 'Imprimir Formularios',
       printing: 'Generando Documento...',
+      printingInProgress: 'Imprimiendo...',
       retry: 'Reintentar',
     },
     annexes: {
@@ -559,6 +564,8 @@ export const esCR = {
         label: 'Carro Fácil',
         shortCode: 'CF',
       },
+      pageCountPluralTemplate: '{{count}} págs',
+      pageCountSingular: '1 pág',
       promerica: {
         label: 'Banco Promerica',
         shortCode: 'PRO',
@@ -567,6 +574,7 @@ export const esCR = {
         label: 'Scotiabank',
         shortCode: 'SCO',
       },
+      sectionTitle: 'BANCOS A IMPRIMIR:',
       selectorLabel: 'Entidad financiera a verificar',
       unassignedLabel: 'Entidad por asignar',
     },
@@ -685,8 +693,10 @@ export const esCR = {
       vehicleYear: 'Año',
     },
     header: {
+      brandShortLabel: 'BYC',
+      closeLabel: 'Cerrar',
       dossierCodePrefix: 'Expediente',
-      pageCounterTemplate: 'Página {{current}} de {{total}}',
+      pageCounterTemplate: '{{current}} de {{total}}',
       subtitle:
         'Revisa que todos los datos coincidan antes de generar el PDF oficial.',
       title: 'Verificación de Formularios',

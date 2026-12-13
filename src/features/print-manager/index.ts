@@ -1,4 +1,24 @@
 export {
+  BankPrintSelector,
+  FormPageNavigator,
+  VerificationActionFooter,
+  VerificationHeader,
+} from './components';
+
+export {
+  BANK_PRINT_SELECTOR_COLORS,
+  BANK_PRINT_SELECTOR_COPY,
+  BANK_PRINT_SELECTOR_DIMENSIONS,
+  BANK_PRINT_SELECTOR_INTERNAL_STRINGS,
+  BANK_PRINT_SELECTOR_STYLES,
+  BANK_PRINT_SELECTOR_TEST_IDS,
+  buildBankCardTestId,
+  FORM_PAGE_NAVIGATOR_COLORS,
+  FORM_PAGE_NAVIGATOR_COPY,
+  FORM_PAGE_NAVIGATOR_DIMENSIONS,
+  FORM_PAGE_NAVIGATOR_INTERNAL_STRINGS,
+  FORM_PAGE_NAVIGATOR_STYLES,
+  FORM_PAGE_NAVIGATOR_TEST_IDS,
   PRINT_MANAGER_ANNEX_IDS,
   PRINT_MANAGER_APPLICATION_STATUSES,
   PRINT_MANAGER_BANK_CONFIG,
@@ -22,6 +42,18 @@ export {
   PRINT_MANAGER_SELECT_COLUMNS,
   PRINT_MANAGER_TEMPLATE_TOKENS,
   PRINT_MANAGER_WIZARD_SPECIAL_VALUES,
+  VERIFICATION_ACTION_FOOTER_COLORS,
+  VERIFICATION_ACTION_FOOTER_COPY,
+  VERIFICATION_ACTION_FOOTER_DIMENSIONS,
+  VERIFICATION_ACTION_FOOTER_INTERNAL_STRINGS,
+  VERIFICATION_ACTION_FOOTER_STYLES,
+  VERIFICATION_ACTION_FOOTER_TEST_IDS,
+  VERIFICATION_HEADER_COLORS,
+  VERIFICATION_HEADER_COPY,
+  VERIFICATION_HEADER_DIMENSIONS,
+  VERIFICATION_HEADER_INTERNAL_STRINGS,
+  VERIFICATION_HEADER_STYLES,
+  VERIFICATION_HEADER_TEST_IDS,
 } from './constants';
 export type { PrintManagerBankConfigEntry } from './constants';
 
@@ -42,7 +74,11 @@ export type { PrintManagerCopy } from './services';
 
 export type {
   ApplicationStatus,
+  BankPrintSelectorProps,
+  BankPrintSelectorTestIds,
   CreditApplicationRegime,
+  FormPageNavigatorProps,
+  FormPageNavigatorTestIds,
   LegalPrintManagerDocumentData,
   MasterCreditApplicationPayload,
   PhysicalPrintManagerDocumentData,
@@ -78,4 +114,8 @@ export type {
   SelectedBankCode,
   UsePrintManagerViewModelOptions,
   UsePrintManagerViewModelResult,
+  VerificationActionFooterProps,
+  VerificationActionFooterTestIds,
+  VerificationHeaderProps,
+  VerificationHeaderTestIds,
 } from './types';
